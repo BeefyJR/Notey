@@ -1,4 +1,4 @@
-const CACHE_NAME = 'notey-cache-v1';
+const CACHE_NAME = 'notey-cache-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -34,14 +34,18 @@ self.addEventListener('message', (event) => {
 
   if (data.type === 'SHOW_STATIC_SUMMARY') {
     event.waitUntil(
-      self.registration.showNotification(data.title || 'Notey Summary', {
-        body: data.body || 'No upcoming deadlines or events.',
+      self.registration.showNotification(data.title || 'Notey', {
+        body: data.body || 'Žiadne nadchádzajúce úlohy ani udalosti.',
         tag: 'notey-static-summary',
         renotify: false,
         silent: true,
         requireInteraction: true,
         icon: './icon-192.png',
         badge: './icon-192.png',
+        actions: [
+          { action: 'open', title: 'Otvoriť' },
+          { action: 'refresh', title: 'Obnoviť' }
+        ],
         data: { url: './index.html' }
       })
     );
@@ -72,6 +76,19 @@ self.addEventListener('message', (event) => {
 });
 
 self.addEventListener('notificationclick', (event) => {
+  if (event.action === 'refresh') {
+    event.waitUntil(
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+        if (clients.length) {
+          clients[0].postMessage({ type: 'REFRESH_STATIC_REQUEST' });
+        } else {
+          return self.clients.openWindow('./index.html');
+        }
+      })
+    );
+    return;
+  }
+
   event.notification.close();
   const targetUrl = (event.notification.data && event.notification.data.url) || './index.html';
 

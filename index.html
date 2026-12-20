@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark" data-accent="amber">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content" />
   <title>Notey — Notes, Tasks & Calendar</title>
   <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#000000" />
@@ -25,6 +25,7 @@
       --surface-2: #1c1c1e;
       --surface-3: #2a2a2e;
       --border: rgba(255, 255, 255, 0.08);
+      --tree-line: rgba(255, 255, 255, 0.22);
       --text: #f5f5f7;
       --text-muted: #98989f;
       --danger: #ff453a;
@@ -33,6 +34,7 @@
       --radius-md: 14px;
       --radius-sm: 10px;
       --nav-h: 68px;
+      --kb-offset: 0px;
     }
 
     [data-theme="light"] {
@@ -41,6 +43,7 @@
       --surface-2: #ffffff;
       --surface-3: #ececf1;
       --border: rgba(0, 0, 0, 0.08);
+      --tree-line: rgba(0, 0, 0, 0.2);
       --text: #111114;
       --text-muted: #666670;
     }
@@ -90,7 +93,8 @@
     #staticSummaryPill {
       display: none; margin: 0 20px 10px; padding: 10px 14px;
       border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border);
-      font-size: 12.5px; color: var(--text-muted); align-items: center; gap: 8px;
+      font-size: 12.5px; color: var(--text-muted); align-items: flex-start; gap: 8px;
+      white-space: pre-line; line-height: 1.45;
     }
     #staticSummaryPill.visible { display: flex; }
     #staticSummaryPill strong { color: var(--text); }
@@ -104,7 +108,7 @@
     .search-box {
       display: flex; align-items: center; gap: 10px;
       background: var(--surface-2); border: 1px solid var(--border);
-      border-radius: 999px; padding: 8px 14px; margin-bottom: 14px;
+      border-radius: 999px; padding: 8px 14px; margin-bottom: 12px;
     }
     .search-box input {
       flex: 1; background: transparent; border: none; outline: none;
@@ -130,41 +134,120 @@
       display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
       line-height: 1.4;
     }
+    .note-card-footer {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
     .note-card-date { font-size: 11px; color: var(--text-muted); opacity: 0.8; }
+    .note-folder-tag {
+      font-size: 10.5px; color: var(--accent); background: var(--accent-soft);
+      padding: 2px 7px; border-radius: 999px; max-width: 90px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
 
-    .chip-row { display: flex; gap: 8px; margin-bottom: 14px; overflow-x: auto; padding-bottom: 2px; }
+    .chip-row { display: flex; gap: 8px; margin-bottom: 12px; overflow-x: auto; padding-bottom: 2px; align-items: center; }
+    .chip-row::-webkit-scrollbar { display: none; }
     .chip {
       padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border);
       background: var(--surface-2); color: var(--text-muted); font-size: 13px; font-weight: 500;
-      cursor: pointer; white-space: nowrap;
+      cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px;
     }
     .chip.active { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+    .chip.add-folder { border-style: dashed; color: var(--text); }
 
+    /* Tasks & Task Folders (tree layout) */
+    .task-folder-block {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .task-folder-header {
+      display: flex; align-items: center; gap: 10px; cursor: pointer;
+      padding: 2px 0;
+    }
+    .task-folder-box {
+      width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--text-muted);
+      background: transparent; flex-shrink: 0; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; color: var(--on-accent);
+      padding: 0;
+    }
+    .task-folder-box.all-done { background: var(--accent); border-color: var(--accent); }
+    .task-folder-box.partial { border-color: var(--accent); }
+    .task-folder-box.partial::after {
+      content: ''; width: 10px; height: 2.5px; border-radius: 2px; background: var(--accent);
+    }
+    .task-folder-title {
+      flex: 1; font-size: 15.5px; font-weight: 600; color: var(--text);
+      display: flex; align-items: center; gap: 8px;
+    }
+    .task-folder-count {
+      font-size: 11.5px; font-weight: 500; color: var(--text-muted);
+      background: var(--surface-3); padding: 2px 8px; border-radius: 999px;
+    }
+    .task-folder-children {
+      position: relative;
+      margin-left: 10px;
+      padding-left: 22px;
+      margin-top: 8px;
+      border-left: 1.5px solid var(--tree-line);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .task-folder-block.collapsed .task-folder-children { display: none; }
+    .task-tree-item {
+      position: relative;
+      display: flex; align-items: flex-start; gap: 10px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--border);
+    }
+    [data-theme="light"] .task-tree-item { background: rgba(0, 0, 0, 0.015); }
+    .task-tree-item::before {
+      content: '';
+      position: absolute;
+      left: -22px;
+      top: 19px;
+      width: 22px;
+      height: 1.5px;
+      background: var(--tree-line);
+    }
     .task-item {
       display: flex; align-items: flex-start; gap: 12px;
       background: var(--surface-2); border: 1px solid var(--border);
       border-radius: var(--radius-md); padding: 13px 14px; margin-bottom: 10px;
     }
     .task-check {
-      width: 22px; height: 22px; border-radius: 999px; border: 2px solid var(--text-muted);
+      width: 20px; height: 20px; border-radius: 6px; border: 2px solid var(--text-muted);
       background: transparent; flex-shrink: 0; margin-top: 2px; cursor: pointer;
       display: flex; align-items: center; justify-content: center; color: var(--on-accent);
+      padding: 0;
     }
-    .task-item.done .task-check { background: var(--accent); border-color: var(--accent); }
-    .task-item.done .task-title { text-decoration: line-through; color: var(--text-muted); }
+    .task-item.done .task-check,
+    .task-tree-item.done .task-check { background: var(--accent); border-color: var(--accent); }
+    .task-item.done .task-title,
+    .task-tree-item.done .task-title { text-decoration: line-through; color: var(--text-muted); }
     .task-body { flex: 1; min-width: 0; }
-    .task-title { font-size: 15px; font-weight: 500; }
-    .task-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--text-muted); align-items: center; }
+    .task-title { font-size: 14.5px; font-weight: 500; }
+    .task-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; font-size: 11.5px; color: var(--text-muted); align-items: center; }
     .badge {
-      padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 600;
       background: var(--surface-3); color: var(--text);
     }
     .badge.high { background: rgba(255,69,58,0.18); color: #ff6961; }
     .badge.medium { background: rgba(255,193,7,0.18); color: #ffd44d; }
     .badge.low { background: rgba(50,215,75,0.18); color: #5ce674; }
 
+    /* Calendar */
     .cal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-    .cal-header h2 { margin: 0; font-size: 18px; font-weight: 600; }
+    .cal-month-btn {
+      margin: 0; font-size: 18px; font-weight: 600;
+      background: transparent; border: none; color: var(--text);
+      font-family: var(--font); cursor: pointer;
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 6px 12px; border-radius: 12px; transition: background 0.15s;
+    }
+    .cal-month-btn:active { background: var(--surface-3); }
     .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; margin-bottom: 18px; }
     .cal-dow { font-size: 11px; color: var(--text-muted); font-weight: 600; padding-bottom: 4px; }
     .cal-day {
@@ -178,6 +261,22 @@
     .cal-dots { display: flex; gap: 3px; position: absolute; bottom: 5px; }
     .cal-dot { width: 4px; height: 4px; border-radius: 999px; background: var(--accent); }
     .cal-day.selected .cal-dot { background: var(--on-accent); }
+
+    .year-picker-row {
+      display: flex; align-items: center; justify-content: center; gap: 20px; margin-bottom: 16px;
+    }
+    .year-picker-row span { font-size: 20px; font-weight: 700; min-width: 72px; text-align: center; }
+    .month-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+    }
+    .month-btn {
+      padding: 12px 8px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); font-family: var(--font);
+      font-size: 14px; font-weight: 500; cursor: pointer;
+    }
+    .month-btn.active {
+      background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 700;
+    }
 
     .agenda-item {
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -273,7 +372,9 @@
     .accent-dot.active { border-color: var(--text); transform: scale(1.1); }
 
     #noteEditor {
-      position: fixed; inset: 0; background: var(--bg); z-index: 60;
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: var(--kb-offset);
+      background: var(--bg); z-index: 60;
       display: none; flex-direction: column; max-width: 680px; margin: 0 auto;
       pointer-events: none;
     }
@@ -281,20 +382,29 @@
     .editor-top {
       display: flex; align-items: center; justify-content: space-between;
       padding: 10px 10px 6px; border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
     }
     .editor-scroll {
-      flex: 1; overflow-y: auto; padding: 14px 18px 120px; position: relative;
+      flex: 1; overflow-y: auto; padding: 14px 18px 28px; position: relative;
     }
     #noteTitleInput {
       width: 100%; background: transparent; border: none; outline: none;
       color: var(--text); font-family: var(--font); font-size: 24px; font-weight: 700;
       margin-bottom: 6px;
     }
-    #noteMeta { font-size: 12px; color: var(--text-muted); margin-bottom: 16px; }
+    .editor-meta-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 14px;
+    }
+    #noteMeta { font-size: 12px; color: var(--text-muted); }
+    #noteFolderSelect {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 999px; padding: 4px 10px; font-size: 12px; font-family: var(--font); outline: none;
+    }
 
-    #noteCanvas { position: relative; min-height: 55vh; }
+    #noteCanvas { position: relative; min-height: 45vh; }
     #noteBody {
-      min-height: 45vh; outline: none; font-size: 16px; line-height: 1.6;
+      min-height: 35vh; outline: none; font-size: 16px; line-height: 1.6;
       color: var(--text); word-break: break-word;
     }
     #noteBody:empty::before { content: 'Start typing...'; color: var(--text-muted); pointer-events: none; }
@@ -332,7 +442,9 @@
     .free-img-wrap.selected { border-color: var(--accent); }
     .free-img-wrap img { width: 100%; display: block; border-radius: 10px; pointer-events: none; }
     .img-controls {
-      position: fixed; bottom: 68px; left: 50%; transform: translateX(-50%);
+      position: fixed;
+      bottom: calc(var(--kb-offset) + 64px);
+      left: 50%; transform: translateX(-50%);
       background: var(--surface-2); border: 1px solid var(--border);
       border-radius: 999px; padding: 6px 12px; display: none; align-items: center; gap: 8px;
       z-index: 70; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
@@ -341,14 +453,15 @@
 
     .editor-toolbar {
       background: var(--surface); border-top: 1px solid var(--border);
-      padding: 6px 10px; display: flex; align-items: center; justify-content: space-around;
-      position: relative; z-index: 65;
+      padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
+      display: flex; align-items: center; justify-content: space-around;
+      position: relative; z-index: 65; flex-shrink: 0;
     }
     .editor-toolbar .icon-btn.active { background: var(--accent-soft); color: var(--accent); }
 
     .tray {
       display: none; background: var(--surface-2); border-top: 1px solid var(--border);
-      padding: 10px 14px; flex-direction: column; gap: 10px;
+      padding: 10px 14px; flex-direction: column; gap: 10px; flex-shrink: 0;
     }
     .tray.open { display: flex; }
     .tray-row { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
@@ -372,7 +485,7 @@
     #voiceBanner {
       display: none; align-items: center; justify-content: space-between; gap: 10px;
       padding: 8px 14px; background: var(--accent-soft); color: var(--accent);
-      font-size: 13px; font-weight: 600;
+      font-size: 13px; font-weight: 600; flex-shrink: 0;
     }
     #voiceBanner.open { display: flex; }
 
@@ -402,7 +515,7 @@
     </header>
 
     <div id="staticSummaryPill">
-      <span class="material-symbols-rounded" style="font-size:18px;color:var(--accent)">push_pin</span>
+      <span class="material-symbols-rounded" style="font-size:18px;color:var(--accent);margin-top:2px">push_pin</span>
       <span id="staticSummaryText">No upcoming deadlines</span>
     </div>
 
@@ -412,14 +525,20 @@
           <span class="material-symbols-rounded" style="color:var(--text-muted);font-size:20px">search</span>
           <input type="text" id="noteSearch" placeholder="Search notes..." />
         </div>
+        <div class="chip-row" id="noteFolderBar"></div>
         <div id="notesGrid" class="notes-grid"></div>
       </section>
 
       <section id="view-tasks" class="view">
-        <div class="chip-row" id="taskFilters">
-          <button class="chip active" data-filter="all">All</button>
-          <button class="chip" data-filter="active">Active</button>
-          <button class="chip" data-filter="done">Completed</button>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+          <div class="chip-row" id="taskFilters" style="margin-bottom:0">
+            <button class="chip active" data-filter="all">All</button>
+            <button class="chip" data-filter="active">Active</button>
+            <button class="chip" data-filter="done">Completed</button>
+          </div>
+          <button class="chip add-folder" id="btnAddTaskFolder" style="flex-shrink:0">
+            <span class="material-symbols-rounded" style="font-size:16px">create_new_folder</span> Folder
+          </button>
         </div>
         <div id="tasksList"></div>
       </section>
@@ -427,7 +546,10 @@
       <section id="view-calendar" class="view">
         <div class="cal-header">
           <button class="icon-btn" id="calPrev"><span class="material-symbols-rounded">chevron_left</span></button>
-          <h2 id="calMonthLabel">Month Year</h2>
+          <button class="cal-month-btn" id="calMonthBtn" title="Select month & year">
+            <span id="calMonthLabel">Month Year</span>
+            <span class="material-symbols-rounded" style="font-size:18px;color:var(--text-muted)">expand_more</span>
+          </button>
           <button class="icon-btn" id="calNext"><span class="material-symbols-rounded">chevron_right</span></button>
         </div>
         <div class="cal-grid" id="calGrid"></div>
@@ -478,7 +600,10 @@
 
     <div class="editor-scroll" id="editorScroll">
       <input type="text" id="noteTitleInput" placeholder="Title" />
-      <div id="noteMeta">Just now | 0 characters</div>
+      <div class="editor-meta-row">
+        <div id="noteMeta">Just now | 0 characters</div>
+        <select id="noteFolderSelect"></select>
+      </div>
       <div id="noteCanvas">
         <div id="noteBody" contenteditable="true" spellcheck="true"></div>
       </div>
@@ -551,6 +676,21 @@
     </div>
   </div>
 
+  <!-- FOLDER MODAL -->
+  <div class="overlay" id="folderModal">
+    <div class="modal-sheet">
+      <div class="modal-title">
+        <span id="folderModalTitle">New Folder</span>
+        <button class="icon-btn" data-close="folderModal"><span class="material-symbols-rounded">close</span></button>
+      </div>
+      <div class="field">
+        <label>Folder Name</label>
+        <input type="text" id="folderNameInput" placeholder="e.g., School, Work, Shopping" />
+      </div>
+      <button class="btn-primary" id="btnSaveFolder">Create Folder</button>
+    </div>
+  </div>
+
   <!-- TASK MODAL -->
   <div class="overlay" id="taskModal">
     <div class="modal-sheet">
@@ -559,6 +699,10 @@
         <button class="icon-btn" data-close="taskModal"><span class="material-symbols-rounded">close</span></button>
       </div>
       <div class="field"><label>Task Title</label><input type="text" id="taskTitleInput" placeholder="e.g., Buy groceries" /></div>
+      <div class="field">
+        <label>Folder (optional)</label>
+        <select id="taskFolderInput"></select>
+      </div>
       <div class="field">
         <label>Priority</label>
         <select id="taskPriorityInput">
@@ -580,6 +724,18 @@
         <span>New Calendar Event</span>
         <button class="icon-btn" data-close="eventModal"><span class="material-symbols-rounded">close</span></button>
       </div>
+      <div class="field">
+        <label>Event Type</label>
+        <select id="eventTypeInput">
+          <option value="event" selected>📅 Udalosť (Event)</option>
+          <option value="birthday">🎂 Narodeniny (Birthday)</option>
+          <option value="nameday">🎉 Meniny (Name Day)</option>
+          <option value="holiday">🎄 Sviatok (Holiday)</option>
+          <option value="meeting">🤝 Stretnutie (Meeting)</option>
+          <option value="anniversary">💍 Výročie (Anniversary)</option>
+          <option value="other">📌 Iné (Other)</option>
+        </select>
+      </div>
       <div class="field"><label>Event Title</label><input type="text" id="eventTitleInput" placeholder="e.g., Dentist appointment" /></div>
       <div class="field"><label>Date</label><input type="date" id="eventDateInput" /></div>
       <div class="field"><label>Time</label><input type="time" id="eventTimeInput" value="09:00" /></div>
@@ -595,6 +751,22 @@
         </select>
       </div>
       <button class="btn-primary" id="btnSaveEvent">Save Event</button>
+    </div>
+  </div>
+
+  <!-- MONTH / YEAR PICKER MODAL -->
+  <div class="overlay" id="monthYearModal">
+    <div class="modal-sheet">
+      <div class="modal-title">
+        <span>Select Month & Year</span>
+        <button class="icon-btn" data-close="monthYearModal"><span class="material-symbols-rounded">close</span></button>
+      </div>
+      <div class="year-picker-row">
+        <button class="icon-btn" id="pickerYearPrev"><span class="material-symbols-rounded">chevron_left</span></button>
+        <span id="pickerYearLabel">2026</span>
+        <button class="icon-btn" id="pickerYearNext"><span class="material-symbols-rounded">chevron_right</span></button>
+      </div>
+      <div class="month-grid" id="pickerMonthGrid"></div>
     </div>
   </div>
 
@@ -642,7 +814,6 @@
       </div>
 
       <div style="display:flex;gap:8px;margin-top:14px">
-        <button class="btn-secondary" id="btnTestNotif" style="flex:1">Test Notification</button>
         <button class="btn-secondary" id="btnUpdateStatic" style="flex:1">Update Summary</button>
       </div>
     </div>
@@ -654,6 +825,18 @@
     const STORAGE_KEY = 'notey_state_v1';
     let swRegistration = null;
 
+    const EVENT_TYPES = {
+      event: { label: 'Udalosť', icon: '📅' },
+      birthday: { label: 'Narodeniny', icon: '🎂' },
+      nameday: { label: 'Meniny', icon: '🎉' },
+      holiday: { label: 'Sviatok', icon: '🎄' },
+      meeting: { label: 'Stretnutie', icon: '🤝' },
+      anniversary: { label: 'Výročie', icon: '💍' },
+      other: { label: 'Iné', icon: '📌' }
+    };
+
+    const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Máj', 'Jún', 'Júl', 'Aug', 'Sep', 'Okt', 'Nov', 'Dec'];
+
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', async () => {
         try {
@@ -662,6 +845,23 @@
           console.warn('Service Worker registration failed:', err);
         }
       });
+
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data && event.data.type === 'REFRESH_STATIC_REQUEST') {
+          updateStaticSummary();
+        }
+      });
+    }
+
+    function updateKeyboardOffset() {
+      if (!window.visualViewport) return;
+      const vv = window.visualViewport;
+      const kbHeight = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      document.documentElement.style.setProperty('--kb-offset', kbHeight + 'px');
+    }
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', updateKeyboardOffset);
+      window.visualViewport.addEventListener('scroll', updateKeyboardOffset);
     }
 
     const defaultState = {
@@ -671,9 +871,12 @@
           title: 'Welcome to Notey',
           html: 'Tap <b>+</b> to create a new note, or use the bottom toolbar for <b>Voice Typing</b>, <b>Free Images</b>, <b>Checklists</b>, and <b>Highlights</b>.',
           images: [],
+          folderId: '',
           updatedAt: Date.now()
         }
       ],
+      noteFolders: [],
+      taskFolders: [],
       tasks: [],
       events: [],
       firedReminders: [],
@@ -687,11 +890,14 @@
 
     let state = loadState();
     let activeTab = 'notes';
+    let activeNoteFolder = 'all';
     let taskFilter = 'all';
+    let folderModalTarget = 'notes';
     let editingNoteId = null;
     let currentImages = [];
     let selectedImgId = null;
     let calDate = new Date();
+    let pickerYear = calDate.getFullYear();
     let selectedDateStr = toDateStr(new Date());
 
     let hlActive = false;
@@ -710,6 +916,8 @@
         return {
           ...structuredClone(defaultState),
           ...parsed,
+          noteFolders: Array.isArray(parsed.noteFolders) ? parsed.noteFolders : [],
+          taskFolders: Array.isArray(parsed.taskFolders) ? parsed.taskFolders : [],
           settings: { ...defaultState.settings, ...(parsed.settings || {}) }
         };
       } catch {
@@ -726,6 +934,23 @@
       const m = String(d.getMonth() + 1).padStart(2, '0');
       const day = String(d.getDate()).padStart(2, '0');
       return `${y}-${m}-${day}`;
+    }
+
+    function formatRelativeDate(dateStr, timeStr) {
+      const now = new Date();
+      const todayStr = toDateStr(now);
+      const tmr = new Date(now);
+      tmr.setDate(tmr.getDate() + 1);
+      const tomorrowStr = toDateStr(tmr);
+
+      let label = dateStr;
+      if (dateStr === todayStr) label = 'Dnes';
+      else if (dateStr === tomorrowStr) label = 'Zajtra';
+      else {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        label = new Date(y, m - 1, d).toLocaleDateString('sk-SK', { day: 'numeric', month: 'short' });
+      }
+      return timeStr ? `${label} o ${timeStr}` : label;
     }
 
     function showToast(msg) {
@@ -797,14 +1022,12 @@
       }
     }
 
-    function getUpcomingSummary() {
+    function getUpcomingSummaryData() {
       const now = Date.now();
-      const pendingTasks = state.tasks
-        .filter(t => !t.done && t.date)
-        .map(t => {
-          const dt = new Date(`${t.date}T${t.time || '23:59'}`).getTime();
-          return { ...t, ts: dt };
-        })
+      const pendingTasksAll = state.tasks.filter(t => !t.done);
+      const pendingTasks = pendingTasksAll
+        .filter(t => t.date)
+        .map(t => ({ ...t, ts: new Date(`${t.date}T${t.time || '23:59'}`).getTime() }))
         .filter(t => t.ts >= now - 86400000)
         .sort((a, b) => a.ts - b.ts);
 
@@ -813,24 +1036,36 @@
         .filter(e => e.ts >= now - 3600000)
         .sort((a, b) => a.ts - b.ts);
 
-      const parts = [];
+      const count = pendingTasksAll.length;
+      const title = count > 0 ? `Notey • ${count} ${count === 1 ? 'úloha' : count < 5 ? 'úlohy' : 'úloh'}` : 'Notey • Všetko hotové';
+
+      const lines = [];
       if (pendingTasks[0]) {
-        parts.push(`Task: ${pendingTasks[0].title} (${pendingTasks[0].date}${pendingTasks[0].time ? ' ' + pendingTasks[0].time : ''})`);
+        const when = formatRelativeDate(pendingTasks[0].date, pendingTasks[0].time || '');
+        lines.push(`☐ ${pendingTasks[0].title} (${when})`);
+      } else if (pendingTasksAll[0]) {
+        lines.push(`☐ ${pendingTasksAll[0].title} (bez termínu)`);
       }
+
       if (upcomingEvents[0]) {
-        parts.push(`Event: ${upcomingEvents[0].title} (${upcomingEvents[0].date} ${upcomingEvents[0].time})`);
+        const ev = upcomingEvents[0];
+        const meta = EVENT_TYPES[ev.type] || EVENT_TYPES.event;
+        const when = formatRelativeDate(ev.date, ev.time || '');
+        lines.push(`${meta.icon} ${ev.title} — ${when}`);
       }
-      return parts.length ? parts.join(' • ') : 'No upcoming deadlines or events';
+
+      const body = lines.length ? lines.join('\n') : 'Žiadne nadchádzajúce úlohy ani udalosti.';
+      return { title, body };
     }
 
     function updateStaticSummary() {
       const pill = document.getElementById('staticSummaryPill');
       const text = document.getElementById('staticSummaryText');
-      const summary = getUpcomingSummary();
+      const { title, body } = getUpcomingSummaryData();
       if (state.settings.staticNotification) {
-        text.textContent = summary;
+        text.textContent = body;
         pill.classList.add('visible');
-        pushStaticNotificationToAndroid('Notey Summary', summary, true);
+        pushStaticNotificationToAndroid(title, body, true);
       } else {
         pill.classList.remove('visible');
         pushStaticNotificationToAndroid('', '', false);
@@ -863,7 +1098,8 @@
         if (now >= target && now - target < 120000) {
           state.firedReminders.push(id);
           saveState();
-          pushReminderToAndroid('Notey Event', `${e.title} at ${e.time}`, id);
+          const meta = EVENT_TYPES[e.type] || EVENT_TYPES.event;
+          pushReminderToAndroid(`Notey ${meta.label}`, `${meta.icon} ${e.title} at ${e.time}`, id);
           showToast(`Upcoming: ${e.title}`);
         }
       });
@@ -880,26 +1116,62 @@
       if (tab === 'calendar') renderCalendar();
     }
 
+    function renderNoteFoldersBar() {
+      const bar = document.getElementById('noteFolderBar');
+      const chips = [
+        `<button class="chip ${activeNoteFolder === 'all' ? 'active' : ''}" data-nf="all">All (${state.notes.length})</button>`,
+        ...state.noteFolders.map(f => {
+          const cnt = state.notes.filter(n => n.folderId === f.id).length;
+          return `<button class="chip ${activeNoteFolder === f.id ? 'active' : ''}" data-nf="${f.id}">
+            <span class="material-symbols-rounded" style="font-size:15px">folder</span>
+            ${escapeHtml(f.name)} (${cnt})
+          </button>`;
+        }),
+        `<button class="chip add-folder" id="btnAddNoteFolder">
+          <span class="material-symbols-rounded" style="font-size:16px">create_new_folder</span> Folder
+        </button>`
+      ];
+      bar.innerHTML = chips.join('');
+
+      bar.querySelectorAll('[data-nf]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeNoteFolder = btn.dataset.nf;
+          renderNotes();
+        });
+      });
+
+      const addBtn = document.getElementById('btnAddNoteFolder');
+      if (addBtn) {
+        addBtn.addEventListener('click', () => openFolderModal('notes'));
+      }
+    }
+
     function renderNotes() {
+      renderNoteFoldersBar();
       const q = document.getElementById('noteSearch').value.trim().toLowerCase();
       const grid = document.getElementById('notesGrid');
       const list = state.notes
+        .filter(n => activeNoteFolder === 'all' || n.folderId === activeNoteFolder)
         .filter(n => !q || (n.title + ' ' + n.html.replace(/<[^>]+>/g, ' ')).toLowerCase().includes(q))
         .sort((a, b) => b.updatedAt - a.updatedAt);
 
       if (!list.length) {
-        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1">No notes yet. Tap <strong>+</strong> to create one.</div>`;
+        grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1">No notes in this folder. Tap <strong>+</strong> to create one.</div>`;
         return;
       }
 
       grid.innerHTML = list.map(n => {
         const plain = n.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
         const dt = new Date(n.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        const folder = state.noteFolders.find(f => f.id === n.folderId);
         return `
           <div class="note-card" data-id="${n.id}">
             <div class="note-card-title">${escapeHtml(n.title || 'Untitled')}</div>
             <div class="note-card-preview">${escapeHtml(plain || 'Empty note')}</div>
-            <div class="note-card-date">${dt}</div>
+            <div class="note-card-footer">
+              <div class="note-card-date">${dt}</div>
+              ${folder && activeNoteFolder === 'all' ? `<span class="note-folder-tag">${escapeHtml(folder.name)}</span>` : ''}
+            </div>
           </div>`;
       }).join('');
 
@@ -908,23 +1180,12 @@
       });
     }
 
-    function renderTasks() {
-      const listEl = document.getElementById('tasksList');
-      const items = state.tasks.filter(t => {
-        if (taskFilter === 'active') return !t.done;
-        if (taskFilter === 'done') return t.done;
-        return true;
-      });
-
-      if (!items.length) {
-        listEl.innerHTML = `<div class="empty-state">No tasks here. Tap <strong>+</strong> to add one.</div>`;
-        return;
-      }
-
-      listEl.innerHTML = items.map(t => `
-        <div class="task-item ${t.done ? 'done' : ''}" data-id="${t.id}">
+    function renderSingleTaskHtml(t, isTreeChild = false) {
+      const cls = isTreeChild ? 'task-tree-item' : 'task-item';
+      return `
+        <div class="${cls} ${t.done ? 'done' : ''}" data-id="${t.id}">
           <button class="task-check" data-toggle="${t.id}">
-            ${t.done ? '<span class="material-symbols-rounded" style="font-size:16px">check</span>' : ''}
+            ${t.done ? '<span class="material-symbols-rounded" style="font-size:15px">check</span>' : ''}
           </button>
           <div class="task-body">
             <div class="task-title">${escapeHtml(t.title)}</div>
@@ -934,22 +1195,144 @@
               ${t.time ? `<span>🔔 ${t.time}</span>` : ''}
             </div>
           </div>
-          <button class="icon-btn" data-del-task="${t.id}" style="width:32px;height:32px">
+          <button class="icon-btn" data-del-task="${t.id}" style="width:30px;height:30px">
             <span class="material-symbols-rounded" style="font-size:18px;color:var(--text-muted)">delete</span>
           </button>
-        </div>
-      `).join('');
+        </div>`;
+    }
+
+    function renderTasks() {
+      const listEl = document.getElementById('tasksList');
+      const filtered = state.tasks.filter(t => {
+        if (taskFilter === 'active') return !t.done;
+        if (taskFilter === 'done') return t.done;
+        return true;
+      });
+
+      const hasFolders = state.taskFolders.length > 0;
+      if (!filtered.length && !hasFolders) {
+        listEl.innerHTML = `<div class="empty-state">No tasks here. Tap <strong>+</strong> to add one.</div>`;
+        return;
+      }
+
+      const parts = [];
+
+      // Render Task Folders as tree structure
+      state.taskFolders.forEach(folder => {
+        const folderTasks = filtered.filter(t => t.folderId === folder.id);
+        const allFolderTasks = state.tasks.filter(t => t.folderId === folder.id);
+        const doneCount = allFolderTasks.filter(t => t.done).length;
+        const allDone = allFolderTasks.length > 0 && doneCount === allFolderTasks.length;
+        const partial = doneCount > 0 && doneCount < allFolderTasks.length;
+
+        parts.push(`
+          <div class="task-folder-block ${folder.collapsed ? 'collapsed' : ''}" data-tf="${folder.id}">
+            <div class="task-folder-header" data-toggle-collapse="${folder.id}">
+              <button class="task-folder-box ${allDone ? 'all-done' : partial ? 'partial' : ''}" data-toggle-folder="${folder.id}" title="Toggle all tasks">
+                ${allDone ? '<span class="material-symbols-rounded" style="font-size:16px">check</span>' : ''}
+              </button>
+              <div class="task-folder-title">
+                <span>${escapeHtml(folder.name)}</span>
+                <span class="task-folder-count">${doneCount}/${allFolderTasks.length}</span>
+              </div>
+              <button class="icon-btn" data-del-tf="${folder.id}" style="width:30px;height:30px" title="Delete folder">
+                <span class="material-symbols-rounded" style="font-size:18px;color:var(--text-muted)">delete</span>
+              </button>
+              <span class="material-symbols-rounded" style="font-size:20px;color:var(--text-muted)">
+                ${folder.collapsed ? 'expand_more' : 'expand_less'}
+              </span>
+            </div>
+            <div class="task-folder-children">
+              ${folderTasks.length
+                ? folderTasks.map(t => renderSingleTaskHtml(t, true)).join('')
+                : `<div class="task-tree-item" style="color:var(--text-muted);font-size:13px;padding:8px 12px">No tasks in this folder</div>`}
+            </div>
+          </div>
+        `);
+      });
+
+      // Render ungrouped tasks
+      const ungrouped = filtered.filter(t => !t.folderId || !state.taskFolders.some(f => f.id === t.folderId));
+      if (ungrouped.length) {
+        parts.push(ungrouped.map(t => renderSingleTaskHtml(t, false)).join(''));
+      }
+
+      listEl.innerHTML = parts.join('');
 
       listEl.querySelectorAll('[data-toggle]').forEach(btn => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
           const task = state.tasks.find(x => x.id === btn.dataset.toggle);
           if (task) { task.done = !task.done; saveState(); renderTasks(); updateStaticSummary(); }
         });
       });
+
       listEl.querySelectorAll('[data-del-task]').forEach(btn => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
           state.tasks = state.tasks.filter(x => x.id !== btn.dataset.delTask);
           saveState(); renderTasks(); updateStaticSummary();
+        });
+      });
+
+      listEl.querySelectorAll('[data-toggle-folder]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const fid = btn.dataset.toggleFolder;
+          const tasksInFolder = state.tasks.filter(t => t.folderId === fid);
+          if (!tasksInFolder.length) return;
+          const targetDone = !tasksInFolder.every(t => t.done);
+          tasksInFolder.forEach(t => { t.done = targetDone; });
+          saveState(); renderTasks(); updateStaticSummary();
+        });
+      });
+
+      listEl.querySelectorAll('[data-del-tf]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const fid = btn.dataset.delTf;
+          state.taskFolders = state.taskFolders.filter(f => f.id !== fid);
+          state.tasks.forEach(t => { if (t.folderId === fid) t.folderId = ''; });
+          saveState(); renderTasks();
+        });
+      });
+
+      listEl.querySelectorAll('[data-toggle-collapse]').forEach(header => {
+        header.addEventListener('click', () => {
+          const fid = header.dataset.toggleCollapse;
+          const folder = state.taskFolders.find(f => f.id === fid);
+          if (folder) {
+            folder.collapsed = !folder.collapsed;
+            saveState(); renderTasks();
+          }
+        });
+      });
+    }
+
+    function openFolderModal(target) {
+      folderModalTarget = target;
+      document.getElementById('folderModalTitle').textContent = target === 'notes' ? 'New Note Folder' : 'New Task Folder';
+      document.getElementById('folderNameInput').value = '';
+      document.getElementById('folderModal').classList.add('open');
+      setTimeout(() => document.getElementById('folderNameInput').focus(), 100);
+    }
+
+    function renderMonthYearPicker() {
+      document.getElementById('pickerYearLabel').textContent = pickerYear;
+      const grid = document.getElementById('pickerMonthGrid');
+      const currentM = calDate.getMonth();
+      const currentY = calDate.getFullYear();
+
+      grid.innerHTML = MONTHS_SHORT.map((name, idx) => `
+        <button class="month-btn ${idx === currentM && pickerYear === currentY ? 'active' : ''}" data-month="${idx}">${name}</button>
+      `).join('');
+
+      grid.querySelectorAll('.month-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          calDate.setFullYear(pickerYear);
+          calDate.setMonth(Number(btn.dataset.month));
+          document.getElementById('monthYearModal').classList.remove('open');
+          renderCalendar();
         });
       });
     }
@@ -997,14 +1380,17 @@
       }
 
       agenda.innerHTML = [
-        ...evs.map(e => `
+        ...evs.map(e => {
+          const meta = EVENT_TYPES[e.type] || EVENT_TYPES.event;
+          return `
           <div class="agenda-item">
             <div>
-              <strong>${escapeHtml(e.title)}</strong>
-              <div style="font-size:12px;color:var(--text-muted)">🕒 ${e.time}${e.reminder !== 'none' ? ' • 🔔' : ''}</div>
+              <strong>${meta.icon} ${escapeHtml(e.title)}</strong>
+              <div style="font-size:12px;color:var(--text-muted)">${meta.label} • 🕒 ${e.time}${e.reminder !== 'none' ? ' • 🔔' : ''}</div>
             </div>
             <button class="icon-btn" data-del-ev="${e.id}" style="width:32px;height:32px"><span class="material-symbols-rounded" style="font-size:18px;color:var(--text-muted)">delete</span></button>
-          </div>`),
+          </div>`;
+        }),
         ...tks.map(t => `
           <div class="agenda-item">
             <div>
@@ -1023,7 +1409,24 @@
     }
 
     function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+      return String(str).replace(/[&<>"']/g, s => ({ '&': '&', '<': '<', '>': '>', '"': '"', "'": ''' }[s]));
+    }
+
+    function populateNoteFolderSelect(selectedId = '') {
+      const sel = document.getElementById('noteFolderSelect');
+      sel.innerHTML = [
+        `<option value="">No folder</option>`,
+        ...state.noteFolders.map(f => `<option value="${f.id}">${escapeHtml(f.name)}</option>`)
+      ].join('');
+      sel.value = selectedId || '';
+    }
+
+    function populateTaskFolderSelect() {
+      const sel = document.getElementById('taskFolderInput');
+      sel.innerHTML = [
+        `<option value="">No folder</option>`,
+        ...state.taskFolders.map(f => `<option value="${f.id}">${escapeHtml(f.name)}</option>`)
+      ].join('');
     }
 
     function openNoteEditor(id = null) {
@@ -1031,6 +1434,8 @@
       const existing = state.notes.find(n => n.id === id);
       document.getElementById('noteTitleInput').value = existing ? existing.title : '';
       document.getElementById('noteBody').innerHTML = existing ? existing.html : '';
+      const defaultFolder = existing ? (existing.folderId || '') : (activeNoteFolder !== 'all' ? activeNoteFolder : '');
+      populateNoteFolderSelect(defaultFolder);
       currentImages = existing && Array.isArray(existing.images) ? structuredClone(existing.images) : [];
       selectedImgId = null;
       renderFreeImages();
@@ -1039,11 +1444,13 @@
       document.getElementById('textTray').classList.remove('open');
       document.getElementById('imgControls').classList.remove('open');
       document.getElementById('noteEditor').classList.add('open');
+      updateKeyboardOffset();
     }
 
     function saveCurrentNote() {
       const title = document.getElementById('noteTitleInput').value.trim();
       const html = document.getElementById('noteBody').innerHTML;
+      const folderId = document.getElementById('noteFolderSelect').value || '';
       const plain = html.replace(/<[^>]+>/g, '').trim();
       if (!title && !plain && currentImages.length === 0) {
         if (editingNoteId) {
@@ -1054,11 +1461,11 @@
       }
       if (editingNoteId) {
         const n = state.notes.find(x => x.id === editingNoteId);
-        if (n) { n.title = title; n.html = html; n.images = currentImages; n.updatedAt = Date.now(); }
+        if (n) { n.title = title; n.html = html; n.folderId = folderId; n.images = currentImages; n.updatedAt = Date.now(); }
       } else {
         const id = 'n' + Date.now();
         editingNoteId = id;
-        state.notes.unshift({ id, title, html, images: currentImages, updatedAt: Date.now() });
+        state.notes.unshift({ id, title, html, folderId, images: currentImages, updatedAt: Date.now() });
       }
       saveState();
       renderNotes();
@@ -1069,6 +1476,7 @@
       saveCurrentNote();
       document.getElementById('noteEditor').classList.remove('open');
       document.getElementById('imgControls').classList.remove('open');
+      document.documentElement.style.setProperty('--kb-offset', '0px');
     }
 
     function updateNoteMeta() {
@@ -1230,15 +1638,35 @@
       document.getElementById('fabAdd').addEventListener('click', () => {
         if (activeTab === 'notes') openNoteEditor(null);
         else if (activeTab === 'tasks') {
+          populateTaskFolderSelect();
           document.getElementById('taskDateInput').value = toDateStr(new Date());
           document.getElementById('taskModal').classList.add('open');
         } else {
           document.getElementById('eventDateInput').value = selectedDateStr;
+          document.getElementById('eventTypeInput').value = 'event';
           document.getElementById('eventModal').classList.add('open');
         }
       });
 
       document.getElementById('noteSearch').addEventListener('input', renderNotes);
+
+      document.getElementById('btnAddTaskFolder').addEventListener('click', () => openFolderModal('tasks'));
+
+      document.getElementById('btnSaveFolder').addEventListener('click', () => {
+        const name = document.getElementById('folderNameInput').value.trim();
+        if (!name) return showToast('Enter a folder name');
+        if (folderModalTarget === 'notes') {
+          const id = 'nf' + Date.now();
+          state.noteFolders.push({ id, name });
+          activeNoteFolder = id;
+          saveState(); renderNotes();
+        } else {
+          const id = 'tf' + Date.now();
+          state.taskFolders.push({ id, name, collapsed: false });
+          saveState(); renderTasks();
+        }
+        document.getElementById('folderModal').classList.remove('open');
+      });
 
       document.querySelectorAll('#taskFilters .chip').forEach(chip => {
         chip.addEventListener('click', () => {
@@ -1255,6 +1683,7 @@
         state.tasks.unshift({
           id: 't' + Date.now(),
           title,
+          folderId: document.getElementById('taskFolderInput').value || '',
           priority: document.getElementById('taskPriorityInput').value,
           date: document.getElementById('taskDateInput').value,
           time: document.getElementById('taskTimeInput').value,
@@ -1268,12 +1697,22 @@
       document.getElementById('calPrev').addEventListener('click', () => { calDate.setMonth(calDate.getMonth() - 1); renderCalendar(); });
       document.getElementById('calNext').addEventListener('click', () => { calDate.setMonth(calDate.getMonth() + 1); renderCalendar(); });
 
+      document.getElementById('calMonthBtn').addEventListener('click', () => {
+        pickerYear = calDate.getFullYear();
+        renderMonthYearPicker();
+        document.getElementById('monthYearModal').classList.add('open');
+      });
+      document.getElementById('pickerYearPrev').addEventListener('click', () => { pickerYear--; renderMonthYearPicker(); });
+      document.getElementById('pickerYearNext').addEventListener('click', () => { pickerYear++; renderMonthYearPicker(); });
+
       document.getElementById('btnSaveEvent').addEventListener('click', () => {
         const title = document.getElementById('eventTitleInput').value.trim();
         const date = document.getElementById('eventDateInput').value;
+        const type = document.getElementById('eventTypeInput').value;
         if (!title || !date) return showToast('Enter event title and date');
         state.events.push({
           id: 'e' + Date.now(),
+          type,
           title,
           date,
           time: document.getElementById('eventTimeInput').value || '09:00',
@@ -1316,11 +1755,6 @@
         }
         state.settings.staticNotification = e.target.checked; saveState(); updateStaticSummary();
       });
-      document.getElementById('btnTestNotif').addEventListener('click', async () => {
-        const ok = await ensureNotifPermission();
-        if (ok) pushReminderToAndroid('Notey Test', 'Notifications are working outside the app!', 'notey-test');
-        showToast(ok ? 'Test notification sent' : 'Permission denied');
-      });
       document.getElementById('btnUpdateStatic').addEventListener('click', () => {
         updateStaticSummary(); showToast('Summary updated');
       });
@@ -1333,6 +1767,7 @@
         if (editingNoteId) { state.notes = state.notes.filter(n => n.id !== editingNoteId); saveState(); }
         editingNoteId = null;
         document.getElementById('noteEditor').classList.remove('open');
+        document.documentElement.style.setProperty('--kb-offset', '0px');
         renderNotes();
       });
 
