@@ -193,6 +193,36 @@
       display: flex; flex-direction: column; gap: 8px;
     }
     .task-folder-block.collapsed .task-folder-children { display: none; }
+    .task-item, .task-tree-item {
+      -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    }
+    .task-item.hold-pending, .task-tree-item.hold-pending {
+      transform: scale(0.96); background: var(--accent-soft);
+      transition: transform 1s linear, background 1s linear;
+    }
+    .task-item.drag-source, .task-tree-item.drag-source { opacity: 0.3; }
+    .drag-ghost {
+      position: fixed !important; z-index: 9999; pointer-events: none;
+      margin: 0 !important; background: var(--surface-3) !important;
+      border-color: var(--accent) !important; opacity: 0.96;
+      transform: scale(1.03); box-shadow: 0 14px 34px rgba(0,0,0,0.5);
+    }
+    .drag-ghost::before { display: none !important; }
+    .task-item.drop-before, .task-tree-item.drop-before { box-shadow: 0 -3px 0 0 var(--accent); }
+    .task-item.drop-after, .task-tree-item.drop-after { box-shadow: 0 3px 0 0 var(--accent); }
+    .task-folder-block.drop-into { border-color: var(--accent); background: var(--accent-soft); }
+    #ungroupedZone { border-radius: var(--radius-md); }
+    #tasksList.dragging #ungroupedZone {
+      min-height: 64px; border: 2px dashed var(--border); margin-top: 4px;
+      display: flex; flex-direction: column; justify-content: center;
+    }
+    #tasksList.dragging #ungroupedZone::before {
+      content: 'Drop here to take out of a folder';
+      color: var(--text-muted); font-size: 12.5px; text-align: center; padding: 8px;
+    }
+    #tasksList.dragging #ungroupedZone .task-item:first-child { margin-top: 0; }
+    #ungroupedZone.drop-into { border-color: var(--accent); background: var(--accent-soft); }
+    .drag-hint { font-size: 11.5px; color: var(--text-muted); margin: 0 2px 10px; }
     .task-tree-item {
       position: relative;
       display: flex; align-items: flex-start; gap: 10px;
@@ -538,6 +568,7 @@
             <span class="material-symbols-rounded" style="font-size:16px">create_new_folder</span> Folder
           </button>
         </div>
+        <div class="drag-hint">Tip: hold a task for 1 second, then drag it up, down or into a folder.</div>
         <div id="tasksList"></div>
       </section>
 
@@ -811,6 +842,14 @@
         <label class="switch"><input type="checkbox" id="setStaticNotif" /><span class="slider"></span></label>
       </div>
 
+      <div class="setting-row">
+        <div class="setting-info">
+          <strong>Keep summary pinned</strong>
+          <span>Bring it back if swiped away or tapped</span>
+        </div>
+        <label class="switch"><input type="checkbox" id="setStaticPinned" /><span class="slider"></span></label>
+      </div>
+
       <div style="display:flex;gap:8px;margin-top:14px">
         <button class="btn-secondary" id="btnUpdateStatic" style="flex:1">Update Summary</button>
       </div>
@@ -819,19 +858,12 @@
 
   <div id="toast"></div>
 
+  <script src="./summary.js"></script>
   <script>
     const STORAGE_KEY = 'notey_state_v1';
     let swRegistration = null;
 
-    const EVENT_TYPES = {
-      event: { label: 'Udalosť', icon: '📅' },
-      birthday: { label: 'Narodeniny', icon: '🎂' },
-      nameday: { label: 'Meniny', icon: '🎉' },
-      holiday: { label: 'Sviatok', icon: '🎄' },
-      meeting: { label: 'Stretnutie', icon: '🤝' },
-      anniversary: { label: 'Výročie', icon: '💍' },
-      other: { label: 'Iné', icon: '📌' }
-    };
+    const EVENT_TYPES = NOTEY_EVENT_TYPES; // defined in summary.js (shared with the service worker)
 
     const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Máj', 'Jún', 'Júl', 'Aug', 'Sep', 'Okt', 'Nov', 'Dec'];
 
@@ -845,9 +877,11 @@
       });
 
       navigator.serviceWorker.addEventListener('message', (event) => {
-        if (event.data && event.data.type === 'REFRESH_STATIC_REQUEST') {
-          updateStaticSummary();
-        }
+        const m = event.data;
+        if (!m) return;
+        if (m.type === 'REFRESH_STATIC_REQUEST') updateStaticSummary();
+        else if (m.type === 'PENDING') applyPending(m.doneIds || [], m.fired || []);
+        else if (m.type === 'COMPLETE_TASK') applyPending([m.id], []);
       });
     }
 
@@ -882,7 +916,8 @@
         dark: true,
         accent: 'amber',
         notifications: false,
-        staticNotification: false
+        staticNotification: false,
+        staticPinned: true
       }
     };
 
@@ -983,6 +1018,7 @@
       document.getElementById('setDarkMode').checked = !!state.settings.dark;
       document.getElementById('setNotifications').checked = !!state.settings.notifications;
       document.getElementById('setStaticNotif').checked = !!state.settings.staticNotification;
+      document.getElementById('setStaticPinned').checked = state.settings.staticPinned !== false;
       document.querySelectorAll('#accentDots .accent-dot').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.accent === state.settings.accent);
       });
@@ -998,71 +1034,79 @@
       return res === 'granted';
     }
 
-    async function pushStaticNotificationToAndroid(title, body, enabled) {
-      if (!('Notification' in window) || Notification.permission !== 'granted') return;
-      const reg = swRegistration || (await navigator.serviceWorker?.ready?.catch(() => null));
-      if (reg && reg.active) {
-        reg.active.postMessage(
-          enabled
-            ? { type: 'SHOW_STATIC_SUMMARY', title, body }
-            : { type: 'CLEAR_STATIC_SUMMARY' }
-        );
-      } else if (enabled) {
-        try {
-          new Notification(title, {
-            body,
-            tag: 'notey-static-summary',
-            silent: true,
-            requireInteraction: true
-          });
-        } catch {}
+    async function postToSW(msg) {
+      try {
+        if (!('serviceWorker' in navigator)) return false;
+        const reg = swRegistration || (await navigator.serviceWorker.ready.catch(() => null));
+        const target = (reg && reg.active) || navigator.serviceWorker.controller;
+        if (!target) return false;
+        target.postMessage(msg);
+        return true;
+      } catch { return false; }
+    }
+
+    // Mirror the data the service worker needs, so it can keep the notification fresh while the app is closed.
+    let lastSyncJson = '';
+    function syncToSW(force = false) {
+      const msg = {
+        type: 'SYNC_DATA',
+        tasks: state.tasks.map(t => ({ id: t.id, title: t.title, date: t.date || '', time: t.time || '', done: !!t.done })),
+        events: state.events.map(e => ({ id: e.id, type: e.type, title: e.title, date: e.date, time: e.time || '', reminder: e.reminder })),
+        fired: state.firedReminders.slice(-400),
+        settings: {
+          notifications: !!state.settings.notifications,
+          staticNotification: !!state.settings.staticNotification,
+          staticPinned: state.settings.staticPinned !== false
+        },
+        force
+      };
+      const json = JSON.stringify({ ...msg, force: false });
+      if (!force && json === lastSyncJson) return;   // nothing changed → don't wake the worker
+      lastSyncJson = json;
+      postToSW(msg);
+    }
+
+    function pullPending() { postToSW({ type: 'PULL_PENDING' }); }
+
+    function applyPending(doneIds, fired) {
+      let changed = false;
+      doneIds.forEach(id => {
+        const t = state.tasks.find(x => x.id === id);
+        if (t && !t.done) { t.done = true; changed = true; }
+      });
+      fired.forEach(id => {
+        if (!state.firedReminders.includes(id)) { state.firedReminders.push(id); changed = true; }
+      });
+      if (changed) {
+        saveState();
+        if (activeTab === 'tasks') renderTasks();
+        updateStaticSummary();
       }
     }
 
-    async function pushReminderToAndroid(title, body, tag) {
+    // Lets Android wake the service worker now and then (installed PWAs only; Chrome decides how often).
+    async function syncBackgroundRefresh() {
+      try {
+        const reg = swRegistration || (await navigator.serviceWorker.ready);
+        if (!reg || !('periodicSync' in reg)) return;
+        const wanted = state.settings.staticNotification || state.settings.notifications;
+        if (wanted) {
+          const st = await navigator.permissions.query({ name: 'periodic-background-sync' });
+          if (st.state === 'granted') await reg.periodicSync.register('notey-refresh', { minInterval: 60 * 60 * 1000 });
+        } else {
+          await reg.periodicSync.unregister('notey-refresh');
+        }
+      } catch {}
+    }
+
+    async function pushReminderToAndroid(title, body, tag, taskId = '') {
       if (!('Notification' in window) || Notification.permission !== 'granted') return;
-      const reg = swRegistration || (await navigator.serviceWorker?.ready?.catch(() => null));
-      if (reg && reg.active) {
-        reg.active.postMessage({ type: 'SHOW_REMINDER', title, body, tag });
-      } else {
-        try { new Notification(title, { body, tag }); } catch {}
-      }
+      const ok = await postToSW({ type: 'SHOW_REMINDER', title, body, tag, taskId });
+      if (!ok) { try { new Notification(title, { body, tag }); } catch {} }
     }
 
     function getUpcomingSummaryData() {
-      const now = Date.now();
-      const pendingTasksAll = state.tasks.filter(t => !t.done);
-      const pendingTasks = pendingTasksAll
-        .filter(t => t.date)
-        .map(t => ({ ...t, ts: new Date(`${t.date}T${t.time || '23:59'}`).getTime() }))
-        .filter(t => t.ts >= now - 86400000)
-        .sort((a, b) => a.ts - b.ts);
-
-      const upcomingEvents = state.events
-        .map(e => ({ ...e, ts: new Date(`${e.date}T${e.time || '00:00'}`).getTime() }))
-        .filter(e => e.ts >= now - 3600000)
-        .sort((a, b) => a.ts - b.ts);
-
-      const count = pendingTasksAll.length;
-      const title = count > 0 ? `Notey • ${count} ${count === 1 ? 'úloha' : count < 5 ? 'úlohy' : 'úloh'}` : 'Notey • Všetko hotové';
-
-      const lines = [];
-      if (pendingTasks[0]) {
-        const when = formatRelativeDate(pendingTasks[0].date, pendingTasks[0].time || '');
-        lines.push(`☐ ${pendingTasks[0].title} (${when})`);
-      } else if (pendingTasksAll[0]) {
-        lines.push(`☐ ${pendingTasksAll[0].title} (bez termínu)`);
-      }
-
-      if (upcomingEvents[0]) {
-        const ev = upcomingEvents[0];
-        const meta = EVENT_TYPES[ev.type] || EVENT_TYPES.event;
-        const when = formatRelativeDate(ev.date, ev.time || '');
-        lines.push(`${meta.icon} ${ev.title} — ${when}`);
-      }
-
-      const body = lines.length ? lines.join('\n') : 'Žiadne nadchádzajúce úlohy ani udalosti.';
-      return { title, body };
+      return NoteySummary.build({ tasks: state.tasks, events: state.events }, Date.now());
     }
 
     function updateStaticSummary() {
@@ -1073,12 +1117,13 @@
       if (state.settings.staticNotification) {
         text.textContent = body;
         pill.classList.add('visible');
-        pushStaticNotificationToAndroid(title, body, true);
       } else {
         pill.classList.remove('visible');
-        pushStaticNotificationToAndroid('', '', false);
       }
+      syncToSW(false);
     }
+
+    const LATE_WINDOW_MS = 12 * 3600 * 1000; // missed while the phone was asleep? still tell me (up to 12 h)
 
     function checkReminders() {
       if (!state.settings.notifications) return;
@@ -1089,10 +1134,10 @@
         const id = `task-${t.id}-${t.date}-${t.time}`;
         if (state.firedReminders.includes(id)) return;
         const target = new Date(`${t.date}T${t.time}`).getTime();
-        if (now >= target && now - target < 120000) {
+        if (now >= target && now - target < LATE_WINDOW_MS) {
           state.firedReminders.push(id);
           saveState();
-          pushReminderToAndroid('Notey Task Reminder', t.title, id);
+          pushReminderToAndroid('Notey Task Reminder', t.title, id, t.id);
           showToast(`Task due: ${t.title}`);
         }
       });
@@ -1103,7 +1148,7 @@
         const id = `ev-${e.id}-${e.date}-${e.time}-${e.reminder}`;
         if (state.firedReminders.includes(id)) return;
         const target = new Date(`${e.date}T${e.time}`).getTime() - offsetMs;
-        if (now >= target && now - target < 120000) {
+        if (now >= target && now - target < LATE_WINDOW_MS) {
           state.firedReminders.push(id);
           saveState();
           const meta = EVENT_TYPES[e.type] || EVENT_TYPES.event;
@@ -1111,6 +1156,8 @@
           showToast(`Upcoming: ${e.title}`);
         }
       });
+
+      if (state.firedReminders.length > 400) { state.firedReminders = state.firedReminders.slice(-400); saveState(); }
     }
 
     function switchTab(tab) {
@@ -1136,6 +1183,9 @@
             ${escapeHtml(f.name)} (${cnt})
           </button>`;
         }),
+        ...(activeNoteFolder !== 'all' ? [`<button class="chip" id="btnDelNoteFolder" style="color:var(--danger);border-color:var(--danger)">
+          <span class="material-symbols-rounded" style="font-size:16px">delete</span> Delete folder
+        </button>`] : []),
         `<button class="chip add-folder" id="btnAddNoteFolder">
           <span class="material-symbols-rounded" style="font-size:16px">create_new_folder</span> Folder
         </button>`
@@ -1151,6 +1201,18 @@
 
       const addBtn = document.getElementById('btnAddNoteFolder');
       if (addBtn) addBtn.addEventListener('click', () => openFolderModal('notes'));
+
+      const delBtn = document.getElementById('btnDelNoteFolder');
+      if (delBtn) delBtn.addEventListener('click', () => {
+        const f = state.noteFolders.find(x => x.id === activeNoteFolder);
+        if (!f) return;
+        if (!confirm(`Delete folder "${f.name}"? Its notes will be kept and moved to "All".`)) return;
+        state.notes.forEach(n => { if (n.folderId === f.id) n.folderId = ''; });
+        state.noteFolders = state.noteFolders.filter(x => x.id !== f.id);
+        activeNoteFolder = 'all';
+        saveState(); renderNotes();
+        showToast('Folder deleted');
+      });
     }
 
     function renderNotes() {
@@ -1241,6 +1303,9 @@
                 <span>${escapeHtml(folder.name)}</span>
                 <span class="task-folder-count">${doneCount}/${allFolderTasks.length}</span>
               </div>
+              <button class="icon-btn" data-add-tf="${folder.id}" style="width:30px;height:30px" title="Add task to this folder">
+                <span class="material-symbols-rounded" style="font-size:20px;color:var(--text-muted)">add</span>
+              </button>
               <button class="icon-btn" data-del-tf="${folder.id}" style="width:30px;height:30px" title="Delete folder">
                 <span class="material-symbols-rounded" style="font-size:18px;color:var(--text-muted)">delete</span>
               </button>
@@ -1258,9 +1323,7 @@
       });
 
       const ungrouped = filtered.filter(t => !t.folderId || !state.taskFolders.some(f => f.id === t.folderId));
-      if (ungrouped.length) {
-        parts.push(ungrouped.map(t => renderSingleTaskHtml(t, false)).join(''));
-      }
+      parts.push(`<div id="ungroupedZone">${ungrouped.map(t => renderSingleTaskHtml(t, false)).join('')}</div>`);
 
       listEl.innerHTML = parts.join('');
 
@@ -1292,6 +1355,13 @@
         });
       });
 
+      listEl.querySelectorAll('[data-add-tf]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openTaskModal(btn.dataset.addTf);
+        });
+      });
+
       listEl.querySelectorAll('[data-del-tf]').forEach(btn => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -1312,6 +1382,182 @@
           }
         });
       });
+    }
+
+    function openTaskModal(folderId = '') {
+      populateTaskFolderSelect();
+      document.getElementById('taskFolderInput').value = folderId || '';
+      document.getElementById('taskDateInput').value = toDateStr(new Date());
+      document.getElementById('taskModal').classList.add('open');
+    }
+
+    let justDragged = false;
+    function initTaskDrag() {
+      const listEl = document.getElementById('tasksList');
+      const scroller = document.querySelector('.view-container');
+      const HOLD_MS = 1000, SLOP = 10;
+      const ITEM_SEL = '.task-item[data-id], .task-tree-item[data-id]';
+      let timer = null, srcEl = null, startPt = null, lastPt = { x: 0, y: 0 }, drag = null, raf = null;
+
+      const getPt = (e) => {
+        const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
+        return { x: t.clientX, y: t.clientY };
+      };
+
+      function cancelHold() {
+        clearTimeout(timer); timer = null;
+        if (srcEl) srcEl.classList.remove('hold-pending');
+        srcEl = null;
+      }
+
+      function clearMarks() {
+        listEl.querySelectorAll('.drop-before,.drop-after,.drop-into').forEach(el =>
+          el.classList.remove('drop-before', 'drop-after', 'drop-into'));
+      }
+
+      function beginDrag(el, p) {
+        timer = null;
+        el.classList.remove('hold-pending');
+        const r = el.getBoundingClientRect();
+        const ghost = el.cloneNode(true);
+        ghost.classList.add('drag-ghost');
+        ghost.classList.remove('drag-source');
+        ghost.style.width = r.width + 'px';
+        ghost.style.left = r.left + 'px';
+        ghost.style.top = r.top + 'px';
+        document.body.appendChild(ghost);
+        el.classList.add('drag-source');
+        listEl.classList.add('dragging');
+        drag = { id: el.dataset.id, el, ghost, offX: p.x - r.left, offY: p.y - r.top, target: null };
+        if (navigator.vibrate) navigator.vibrate(35);
+        lastPt = p;
+        loop();
+      }
+
+      function updateTarget(p) {
+        if (!drag) return;
+        drag.ghost.style.left = (p.x - drag.offX) + 'px';
+        drag.ghost.style.top = (p.y - drag.offY) + 'px';
+        clearMarks();
+        drag.target = null;
+        const under = document.elementFromPoint(p.x, p.y);
+        if (!under) return;
+        const taskEl = under.closest(ITEM_SEL);
+        if (taskEl) {
+          if (taskEl === drag.el) return;
+          const r = taskEl.getBoundingClientRect();
+          const after = p.y > r.top + r.height / 2;
+          drag.target = { kind: 'task', id: taskEl.dataset.id, after };
+          taskEl.classList.add(after ? 'drop-after' : 'drop-before');
+          return;
+        }
+        const folderEl = under.closest('.task-folder-block');
+        if (folderEl) {
+          drag.target = { kind: 'folder', id: folderEl.dataset.tf };
+          folderEl.classList.add('drop-into');
+          return;
+        }
+        const zone = under.closest('#ungroupedZone');
+        if (zone) {
+          drag.target = { kind: 'ungrouped' };
+          zone.classList.add('drop-into');
+        }
+      }
+
+      function loop() {
+        if (!drag) return;
+        const r = scroller.getBoundingClientRect();
+        const topEdge = r.top + 80, bottomEdge = r.bottom - 150;
+        let dy = 0;
+        if (lastPt.y < topEdge) dy = -Math.min(18, (topEdge - lastPt.y) / 4 + 3);
+        else if (lastPt.y > bottomEdge) dy = Math.min(18, (lastPt.y - bottomEdge) / 4 + 3);
+        if (dy) scroller.scrollTop += dy;
+        updateTarget(lastPt);
+        raf = requestAnimationFrame(loop);
+      }
+
+      function commit(t) {
+        const idx = state.tasks.findIndex(x => x.id === drag.id);
+        if (idx < 0) return false;
+        const [task] = state.tasks.splice(idx, 1);
+        if (t.kind === 'task') {
+          const ref = state.tasks.find(x => x.id === t.id);
+          if (!ref) { state.tasks.splice(idx, 0, task); return false; }
+          task.folderId = state.taskFolders.some(f => f.id === ref.folderId) ? ref.folderId : '';
+          const ri = state.tasks.indexOf(ref);
+          state.tasks.splice(t.after ? ri + 1 : ri, 0, task);
+        } else if (t.kind === 'folder') {
+          task.folderId = t.id;
+          let last = -1;
+          state.tasks.forEach((x, i) => { if (x.folderId === t.id) last = i; });
+          if (last >= 0) state.tasks.splice(last + 1, 0, task); else state.tasks.push(task);
+        } else {
+          task.folderId = '';
+          state.tasks.push(task);
+        }
+        return true;
+      }
+
+      function endDrag(cancelled) {
+        cancelAnimationFrame(raf);
+        const d = drag; drag = null;
+        d.ghost.remove();
+        d.el.classList.remove('drag-source');
+        listEl.classList.remove('dragging');
+        clearMarks();
+        justDragged = true;
+        setTimeout(() => { justDragged = false; }, 350);
+        drag = d;
+        let changed = false;
+        if (!cancelled && d.target) changed = commit(d.target);
+        drag = null;
+        saveState(); renderTasks(); updateStaticSummary();
+        if (changed) showToast('Task moved');
+      }
+
+      function onStart(e) {
+        if (drag) return;
+        if (e.type === 'mousedown' && e.button !== 0) return;
+        const el = e.target.closest(ITEM_SEL);
+        if (!el || e.target.closest('button')) return;
+        cancelHold();
+        const p = getPt(e);
+        startPt = p; lastPt = p; srcEl = el;
+        el.classList.add('hold-pending');
+        timer = setTimeout(() => { if (srcEl) beginDrag(srcEl, lastPt); }, HOLD_MS);
+      }
+
+      function onMove(e) {
+        const p = getPt(e);
+        if (drag) {
+          if (e.cancelable) e.preventDefault();
+          lastPt = p;
+          return;
+        }
+        if (timer) {
+          lastPt = p;
+          if (Math.hypot(p.x - startPt.x, p.y - startPt.y) > SLOP) cancelHold();
+        }
+      }
+
+      function onEnd(e) {
+        if (drag) { if (e.cancelable) e.preventDefault(); endDrag(e.type === 'touchcancel'); return; }
+        cancelHold();
+      }
+
+      listEl.addEventListener('touchstart', onStart, { passive: true });
+      listEl.addEventListener('mousedown', onStart);
+      document.addEventListener('touchmove', onMove, { passive: false });
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('touchend', onEnd, { passive: false });
+      document.addEventListener('touchcancel', onEnd);
+      document.addEventListener('mouseup', onEnd);
+      listEl.addEventListener('contextmenu', (e) => {
+        if (e.target.closest(ITEM_SEL)) e.preventDefault();
+      });
+      listEl.addEventListener('click', (e) => {
+        if (justDragged) { e.stopPropagation(); e.preventDefault(); }
+      }, true);
     }
 
     function openFolderModal(target) {
@@ -1623,6 +1869,7 @@
       try { applyTheme(); } catch (e) { console.error(e); }
       try { renderNotes(); } catch (e) { console.error(e); }
       try { updateStaticSummary(); } catch (e) { console.error(e); }
+      try { pullPending(); syncBackgroundRefresh(); } catch (e) { console.error(e); }
 
       setInterval(() => {
         try { checkReminders(); updateStaticSummary(); } catch {}
@@ -1630,7 +1877,7 @@
 
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
-          try { checkReminders(); updateStaticSummary(); } catch {}
+          try { pullPending(); checkReminders(); updateStaticSummary(); } catch {}
         }
       });
 
@@ -1638,12 +1885,12 @@
         btn.addEventListener('click', () => switchTab(btn.dataset.tab));
       });
 
+      initTaskDrag();
+
       document.getElementById('fabAdd').addEventListener('click', () => {
         if (activeTab === 'notes') openNoteEditor(null);
         else if (activeTab === 'tasks') {
-          populateTaskFolderSelect();
-          document.getElementById('taskDateInput').value = toDateStr(new Date());
-          document.getElementById('taskModal').classList.add('open');
+          openTaskModal('');
         } else {
           document.getElementById('eventDateInput').value = selectedDateStr;
           document.getElementById('eventTypeInput').value = 'event';
@@ -1750,6 +1997,7 @@
           if (!ok) { e.target.checked = false; return; }
         }
         state.settings.notifications = e.target.checked; saveState();
+        syncToSW(true); syncBackgroundRefresh();
       });
       document.getElementById('setStaticNotif').addEventListener('change', async (e) => {
         if (e.target.checked) {
@@ -1757,9 +2005,13 @@
           if (!ok) { e.target.checked = false; return; }
         }
         state.settings.staticNotification = e.target.checked; saveState(); updateStaticSummary();
+        syncToSW(true); syncBackgroundRefresh();
+      });
+      document.getElementById('setStaticPinned').addEventListener('change', (e) => {
+        state.settings.staticPinned = e.target.checked; saveState(); syncToSW(true);
       });
       document.getElementById('btnUpdateStatic').addEventListener('click', () => {
-        updateStaticSummary(); showToast('Summary updated');
+        updateStaticSummary(); syncToSW(true); showToast('Summary updated');
       });
 
       document.getElementById('edBack').addEventListener('click', closeNoteEditor);
