@@ -154,7 +154,6 @@
     .chip.active { background: var(--accent); color: var(--on-accent); border-color: transparent; }
     .chip.add-folder { border-style: dashed; color: var(--text); }
 
-    /* Tasks & Task Folders (tree layout) */
     .task-folder-block {
       background: var(--surface-2);
       border: 1px solid var(--border);
@@ -238,7 +237,6 @@
     .badge.medium { background: rgba(255,193,7,0.18); color: #ffd44d; }
     .badge.low { background: rgba(50,215,75,0.18); color: #5ce674; }
 
-    /* Calendar */
     .cal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
     .cal-month-btn {
       margin: 0; font-size: 18px; font-weight: 600;
@@ -888,6 +886,10 @@
       }
     };
 
+    function cloneObj(o) {
+      try { return structuredClone(o); } catch { return JSON.parse(JSON.stringify(o)); }
+    }
+
     let state = loadState();
     let activeTab = 'notes';
     let activeNoteFolder = 'all';
@@ -911,17 +913,21 @@
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return structuredClone(defaultState);
+        if (!raw) return cloneObj(defaultState);
         const parsed = JSON.parse(raw);
         return {
-          ...structuredClone(defaultState),
+          ...cloneObj(defaultState),
           ...parsed,
+          notes: Array.isArray(parsed.notes) ? parsed.notes.map(n => ({ ...n, folderId: n.folderId || '', html: n.html || '' })) : cloneObj(defaultState.notes),
+          tasks: Array.isArray(parsed.tasks) ? parsed.tasks.map(t => ({ ...t, folderId: t.folderId || '' })) : [],
+          events: Array.isArray(parsed.events) ? parsed.events : [],
           noteFolders: Array.isArray(parsed.noteFolders) ? parsed.noteFolders : [],
           taskFolders: Array.isArray(parsed.taskFolders) ? parsed.taskFolders : [],
+          firedReminders: Array.isArray(parsed.firedReminders) ? parsed.firedReminders : [],
           settings: { ...defaultState.settings, ...(parsed.settings || {}) }
         };
       } catch {
-        return structuredClone(defaultState);
+        return cloneObj(defaultState);
       }
     }
 
@@ -955,6 +961,7 @@
 
     function showToast(msg) {
       const t = document.getElementById('toast');
+      if (!t) return;
       t.textContent = msg;
       t.classList.add('show');
       clearTimeout(t._timer);
@@ -1061,6 +1068,7 @@
     function updateStaticSummary() {
       const pill = document.getElementById('staticSummaryPill');
       const text = document.getElementById('staticSummaryText');
+      if (!pill || !text) return;
       const { title, body } = getUpcomingSummaryData();
       if (state.settings.staticNotification) {
         text.textContent = body;
@@ -1118,6 +1126,7 @@
 
     function renderNoteFoldersBar() {
       const bar = document.getElementById('noteFolderBar');
+      if (!bar) return;
       const chips = [
         `<button class="chip ${activeNoteFolder === 'all' ? 'active' : ''}" data-nf="all">All (${state.notes.length})</button>`,
         ...state.noteFolders.map(f => {
@@ -1141,19 +1150,17 @@
       });
 
       const addBtn = document.getElementById('btnAddNoteFolder');
-      if (addBtn) {
-        addBtn.addEventListener('click', () => openFolderModal('notes'));
-      }
+      if (addBtn) addBtn.addEventListener('click', () => openFolderModal('notes'));
     }
 
     function renderNotes() {
       renderNoteFoldersBar();
-      const q = document.getElementById('noteSearch').value.trim().toLowerCase();
+      const q = (document.getElementById('noteSearch').value || '').trim().toLowerCase();
       const grid = document.getElementById('notesGrid');
       const list = state.notes
         .filter(n => activeNoteFolder === 'all' || n.folderId === activeNoteFolder)
-        .filter(n => !q || (n.title + ' ' + n.html.replace(/<[^>]+>/g, ' ')).toLowerCase().includes(q))
-        .sort((a, b) => b.updatedAt - a.updatedAt);
+        .filter(n => !q || ((n.title || '') + ' ' + String(n.html || '').replace(/<[^>]+>/g, ' ')).toLowerCase().includes(q))
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
       if (!list.length) {
         grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1">No notes in this folder. Tap <strong>+</strong> to create one.</div>`;
@@ -1161,8 +1168,8 @@
       }
 
       grid.innerHTML = list.map(n => {
-        const plain = n.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-        const dt = new Date(n.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        const plain = String(n.html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        const dt = new Date(n.updatedAt || Date.now()).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
         const folder = state.noteFolders.find(f => f.id === n.folderId);
         return `
           <div class="note-card" data-id="${n.id}">
@@ -1217,7 +1224,6 @@
 
       const parts = [];
 
-      // Render Task Folders as tree structure
       state.taskFolders.forEach(folder => {
         const folderTasks = filtered.filter(t => t.folderId === folder.id);
         const allFolderTasks = state.tasks.filter(t => t.folderId === folder.id);
@@ -1251,7 +1257,6 @@
         `);
       });
 
-      // Render ungrouped tasks
       const ungrouped = filtered.filter(t => !t.folderId || !state.taskFolders.some(f => f.id === t.folderId));
       if (ungrouped.length) {
         parts.push(ungrouped.map(t => renderSingleTaskHtml(t, false)).join(''));
@@ -1409,7 +1414,7 @@
     }
 
     function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, s => ({ '&': '&', '<': '<', '>': '>', '"': '"', "'": ''' }[s]));
+      return String(str).replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
     }
 
     function populateNoteFolderSelect(selectedId = '') {
@@ -1436,7 +1441,7 @@
       document.getElementById('noteBody').innerHTML = existing ? existing.html : '';
       const defaultFolder = existing ? (existing.folderId || '') : (activeNoteFolder !== 'all' ? activeNoteFolder : '');
       populateNoteFolderSelect(defaultFolder);
-      currentImages = existing && Array.isArray(existing.images) ? structuredClone(existing.images) : [];
+      currentImages = existing && Array.isArray(existing.images) ? cloneObj(existing.images) : [];
       selectedImgId = null;
       renderFreeImages();
       updateNoteMeta();
@@ -1615,19 +1620,17 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-      applyTheme();
-      renderNotes();
-      updateStaticSummary();
+      try { applyTheme(); } catch (e) { console.error(e); }
+      try { renderNotes(); } catch (e) { console.error(e); }
+      try { updateStaticSummary(); } catch (e) { console.error(e); }
 
       setInterval(() => {
-        checkReminders();
-        updateStaticSummary();
+        try { checkReminders(); updateStaticSummary(); } catch {}
       }, 15000);
 
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
-          checkReminders();
-          updateStaticSummary();
+          try { checkReminders(); updateStaticSummary(); } catch {}
         }
       });
 
