@@ -1,9 +1,9 @@
 importScripts('./summary.js');
 
-const CACHE_NAME = 'notey-cache-v20';
+const CACHE_NAME = 'notey-cache-v21';
 const DATA_CACHE = 'notey-data';          // never wiped on update: holds the notification snapshot
 const DATA_KEY = './__notey_data.json';
-const STATIC_TAG = 'notey-static-summary';
+const OLD_STATIC_TAG = 'notey-static-summary';   // removed feature: close any leftover one
 const LATE_WINDOW = 12 * 3600 * 1000;     // still fire a reminder up to 12 h after it was due
 const ASSETS = ['./', './index.html', './manifest.json', './summary.js', './whiteboard.js', './icon-192.png', './icon-512.png', './icon-badge.png'];
 
@@ -21,6 +21,7 @@ self.addEventListener('activate', (event) => {
       Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== DATA_CACHE).map((k) => caches.delete(k)))
     )
   );
+  event.waitUntil(clearOldStatic());
   self.clients.claim();
 });
 
@@ -57,8 +58,7 @@ self.addEventListener('fetch', (event) => {
 /* ---------- stored snapshot of the app data ---------- */
 const emptyData = () => ({
   tasks: [], events: [], fired: [], pendingDone: [], pendingFired: [],
-  settings: { notifications: false, staticNotification: false, staticPinned: true, emoji: '📌', emojiIcon: '' },
-  lastStaticKey: '', lastStaticAt: 0
+  settings: { notifications: false }
 });
 
 async function readData() {
@@ -82,33 +82,9 @@ async function broadcast(msg) {
   cs.forEach((c) => c.postMessage(msg));
 }
 
-/* ---------- static (pinned) summary ---------- */
-async function showStatic(d, force) {
-  const existing = await self.registration.getNotifications({ tag: STATIC_TAG });
-  if (!d.settings.staticNotification || !canNotify()) {
-    existing.forEach((n) => n.close());
-    return;
-  }
-  const s = NoteySummary.build(d, Date.now());
-  if (!force && existing.length && d.lastStaticKey === s.key) return;   // nothing changed → don't touch it
-
-  d.lastStaticKey = s.key;
-  d.lastStaticAt = Date.now();
-  await writeData(d);
-  const actions = s.firstTaskId
-    ? [{ action: 'done', title: 'Done ✓' }, { action: 'open', title: 'Open' }]
-    : [{ action: 'open', title: 'Open' }];
-  await self.registration.showNotification(s.title, {
-    body: s.body,
-    tag: STATIC_TAG,
-    renotify: false,
-    silent: true,
-    requireInteraction: true,
-    icon: (d.settings.emoji && d.settings.emojiIcon) || './icon-192.png',
-    badge: './icon-badge.png',
-    actions,
-    data: { url: './index.html', kind: 'static', taskId: s.firstTaskId }
-  });
+/* The pinned summary notification was removed: clear one that an older version may have left behind. */
+async function clearOldStatic() {
+  try { (await self.registration.getNotifications({ tag: OLD_STATIC_TAG })).forEach((n) => n.close()); } catch {}
 }
 
 /* ---------- reminders ---------- */
@@ -165,7 +141,6 @@ async function backgroundTick() {
   const d = await readData();
   await checkDueReminders(d);
   await writeData(d);
-  await showStatic(d, false);   // also rolls "Today/Tomorrow" over at midnight and drops past items
 }
 
 self.addEventListener('periodicsync', (event) => {
@@ -180,7 +155,7 @@ async function onSync(m) {
   d.settings = { ...d.settings, ...(m.settings || {}) };
   d.fired = [...new Set([...(d.fired || []), ...(m.fired || [])])].slice(-400);
   await writeData(d);
-  await showStatic(d, !!m.force);
+  await clearOldStatic();
 }
 
 async function onPull(source) {
@@ -223,22 +198,7 @@ self.addEventListener('notificationclick', (event) => {
   const info = n.data || {};
   event.waitUntil((async () => {
     n.close();
-    let d;
-    if (event.action === 'done' && info.taskId) d = await markDone(info.taskId);
+    if (event.action === 'done' && info.taskId) await markDone(info.taskId);
     else await focusOrOpen(info.url);
-    d = d || (await readData());
-    // Android removes a web notification when it is tapped, so put the pinned summary straight back.
-    await showStatic(d, info.kind === 'static' || event.action === 'done');
-  })());
-});
-
-/* Swiped away? Re-pin it (unless the user turned pinning off). */
-self.addEventListener('notificationclose', (event) => {
-  if (event.notification.tag !== STATIC_TAG) return;
-  event.waitUntil((async () => {
-    const d = await readData();
-    if (!d.settings.staticNotification || d.settings.staticPinned === false) return;
-    if (Date.now() - (d.lastStaticAt || 0) < 1500) return;   // closed because we just replaced it
-    await showStatic(d, true);
   })());
 });

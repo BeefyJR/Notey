@@ -90,14 +90,6 @@
     }
     .icon-btn:active { background: var(--surface-3); }
 
-    #staticSummaryPill {
-      display: none; margin: 0 20px 10px; padding: 10px 14px;
-      border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border);
-      font-size: 12.5px; color: var(--text-muted); align-items: flex-start; gap: 8px;
-      white-space: pre-line; line-height: 1.45;
-    }
-    #staticSummaryPill.visible { display: flex; }
-    #staticSummaryPill strong { color: var(--text); }
 
     .view-container {
       flex: 1; overflow-y: auto; padding: 4px 16px calc(var(--nav-h) + 76px);
@@ -914,16 +906,22 @@
     #app.selecting .task-folder-header .icon-btn, #app.selecting [data-del-task], #app.selecting [data-del] { visibility: hidden; }
     .note-card, .task-item, .task-tree-item { -webkit-touch-callout: none; }
 
-    .emoji-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
-    .emoji-picks button {
-      width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--border);
-      background: var(--surface-3); font-size: 20px; cursor: pointer; padding: 0;
+    /* ---------- sheet open / close ----------
+       Overlays stay in the layout and are only hidden with visibility, so closing animates
+       as smoothly as opening (no display toggling, works the same in Firefox and Chrome). */
+    .overlay { display: flex; visibility: hidden; pointer-events: none; transition: visibility 0s linear 0.34s; }
+    .overlay.open { visibility: visible; pointer-events: auto; transition-delay: 0s; }
+    .overlay::before { opacity: 0; transition: opacity 0.3s ease; }
+    .overlay.open::before { opacity: 1; }
+    .modal-sheet {
+      transform: translateY(104%); opacity: 0;
+      transition: transform 0.28s cubic-bezier(0.4, 0, 0.9, 0.5), opacity 0.24s ease;
     }
-    .emoji-picks button.active { border-color: var(--accent); background: var(--accent-soft); }
-    .emoji-picks input {
-      width: 92px; height: 38px; border-radius: 12px; border: 1px solid var(--border);
-      background: var(--surface-3); color: var(--text); font-size: 18px; text-align: center; outline: none; font-family: var(--font);
+    .overlay.open .modal-sheet {
+      transform: none; opacity: 1;
+      transition: transform 0.46s var(--ease-out), opacity 0.2s ease;
     }
+    @starting-style { .overlay.open .modal-sheet { transform: translateY(104%); opacity: 0; } }
   </style>
 </head>
 <body>
@@ -945,11 +943,6 @@
         <button class="icon-btn" id="selDelete" title="Delete selected"><span class="material-symbols-rounded" style="color:var(--danger)">delete</span></button>
       </div>
     </header>
-
-    <div id="staticSummaryPill">
-      <span class="material-symbols-rounded" style="font-size:18px;color:var(--accent);margin-top:2px">push_pin</span>
-      <span id="staticSummaryText">No upcoming deadlines</span>
-    </div>
 
     <main class="view-container">
       <section id="view-notes" class="view active">
@@ -1250,43 +1243,13 @@
 
       <div class="setting-row">
         <div class="setting-info">
-          <strong>Static summary notification</strong>
-          <span>Pin closest task deadline & upcoming event in notification shade</span>
-        </div>
-        <label class="switch"><input type="checkbox" id="setStaticNotif" /><span class="slider"></span></label>
-      </div>
-
-      <div class="setting-row">
-        <div class="setting-info">
-          <strong>Keep summary pinned</strong>
-          <span>Bring it back if swiped away or tapped</span>
-        </div>
-        <label class="switch"><input type="checkbox" id="setStaticPinned" /><span class="slider"></span></label>
-      </div>
-
-      <div class="setting-row" style="flex-direction:column;align-items:flex-start">
-        <div class="setting-info">
-          <strong>Notification emoji</strong>
-          <span>Used in the summary title and as its icon. Leave empty for the app icon.</span>
-        </div>
-        <div class="emoji-picks" id="emojiPicks">
-          <button type="button" data-emoji="📌">📌</button><button type="button" data-emoji="📝">📝</button><button type="button" data-emoji="✅">✅</button><button type="button" data-emoji="⏰">⏰</button><button type="button" data-emoji="🔔">🔔</button><button type="button" data-emoji="✨">✨</button><button type="button" data-emoji="🔥">🔥</button>
-          <input type="text" id="setEmoji" maxlength="12" placeholder="any 🙂" autocomplete="off" />
-        </div>
-      </div>
-
-      <div class="setting-row">
-        <div class="setting-info">
           <strong>Lighter glass</strong>
           <span>Turns off live blur and entrance effects if the app feels slow</span>
         </div>
         <label class="switch"><input type="checkbox" id="setLite" /><span class="slider"></span></label>
       </div>
 
-      <div style="display:flex;gap:8px;margin-top:14px">
-        <button class="btn-secondary" id="btnUpdateStatic" style="flex:1">Update Summary</button>
-      </div>
-      <div style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:12px">Notey build 12 · English</div>
+      <div style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:12px">Notey build 13 · English</div>
     </div>
   </div>
 
@@ -1324,8 +1287,7 @@
       navigator.serviceWorker.addEventListener('message', (event) => {
         const m = event.data;
         if (!m) return;
-        if (m.type === 'REFRESH_STATIC_REQUEST') updateStaticSummary();
-        else if (m.type === 'PENDING') applyPending(m.doneIds || [], m.fired || []);
+        if (m.type === 'PENDING') applyPending(m.doneIds || [], m.fired || []);
         else if (m.type === 'COMPLETE_TASK') applyPending([m.id], []);
         else if (m.type === 'UPDATE_READY') showToast('Update downloaded. It applies next time you open Notey.');
       });
@@ -1367,9 +1329,6 @@
         accent: 'ocean',
         accentV2: true,
         notifications: false,
-        staticNotification: false,
-        staticPinned: true,
-        emoji: '📌',
         lite: false
       }
     };
@@ -1475,13 +1434,8 @@
       document.documentElement.setAttribute('data-accent', state.settings.accent || 'ocean');
       document.getElementById('setDarkMode').checked = !!state.settings.dark;
       document.getElementById('setNotifications').checked = !!state.settings.notifications;
-      document.getElementById('setStaticNotif').checked = !!state.settings.staticNotification;
-      document.getElementById('setStaticPinned').checked = state.settings.staticPinned !== false;
       document.documentElement.classList.toggle('fx-lite', !!state.settings.lite);
       document.getElementById('setLite').checked = !!state.settings.lite;
-      const emo = document.getElementById('setEmoji');
-      if (emo && document.activeElement !== emo) emo.value = state.settings.emoji || '';
-      document.querySelectorAll('#emojiPicks [data-emoji]').forEach(b => b.classList.toggle('active', b.dataset.emoji === state.settings.emoji));
       document.querySelectorAll('#accentDots .accent-dot').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.accent === state.settings.accent);
       });
@@ -1508,37 +1462,6 @@
       } catch { return false; }
     }
 
-    // ---- emoji for the notification (title prefix + large icon) ----
-    function firstGrapheme(str) {
-      str = String(str || '').trim();
-      if (!str) return '';
-      try {
-        if (window.Intl && Intl.Segmenter) return [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(str)][0].segment;
-      } catch {}
-      return Array.from(str)[0] || '';
-    }
-    let emojiIconCache = { e: null, url: '' };
-    function emojiIconUrl(e) {
-      if (!e) return '';
-      if (emojiIconCache.e === e) return emojiIconCache.url;
-      let url = '';
-      try {
-        const c = document.createElement('canvas');
-        c.width = c.height = 192;
-        const g = c.getContext('2d');
-        g.fillStyle = '#1c1c1e';
-        g.beginPath();
-        if (g.roundRect) g.roundRect(0, 0, 192, 192, 44); else g.rect(0, 0, 192, 192);
-        g.fill();
-        g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.font = '112px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
-        g.fillText(e, 96, 106);
-        url = c.toDataURL('image/png');
-      } catch {}
-      emojiIconCache = { e, url };
-      return url;
-    }
-
     // Mirror the data the service worker needs, so it can keep the notification fresh while the app is closed.
     let lastSyncJson = '';
     function syncToSW(force = false) {
@@ -1548,11 +1471,7 @@
         events: state.events.map(e => ({ id: e.id, type: e.type, title: e.title, date: e.date, time: e.time || '', reminder: e.reminder })),
         fired: state.firedReminders.slice(-400),
         settings: {
-          notifications: !!state.settings.notifications,
-          staticNotification: !!state.settings.staticNotification,
-          staticPinned: state.settings.staticPinned !== false,
-          emoji: state.settings.emoji || '',
-          emojiIcon: emojiIconUrl(state.settings.emoji || '')
+          notifications: !!state.settings.notifications
         },
         force
       };
@@ -1581,7 +1500,7 @@
       if (changed) {
         saveState();
         if (activeTab === 'tasks') renderTasks();
-        updateStaticSummary();
+        syncReminders();
       }
     }
 
@@ -1590,7 +1509,7 @@
       try {
         const reg = swRegistration || (await navigator.serviceWorker.ready);
         if (!reg || !('periodicSync' in reg)) return;
-        const wanted = state.settings.staticNotification || state.settings.notifications;
+        const wanted = state.settings.notifications;
         if (wanted) {
           const st = await navigator.permissions.query({ name: 'periodic-background-sync' });
           if (st.state === 'granted') await reg.periodicSync.register('notey-refresh', { minInterval: 60 * 60 * 1000 });
@@ -1606,23 +1525,8 @@
       if (!ok) { try { new Notification(title, { body, tag }); } catch {} }
     }
 
-    function getUpcomingSummaryData() {
-      return NoteySummary.build({ tasks: deadlineItems(), events: state.events, settings: { emoji: state.settings.emoji || '' } }, Date.now());
-    }
-
-    function updateStaticSummary() {
-      const pill = document.getElementById('staticSummaryPill');
-      const text = document.getElementById('staticSummaryText');
-      if (!pill || !text) return;
-      const { title, body } = getUpcomingSummaryData();
-      if (state.settings.staticNotification) {
-        if (text.textContent !== body) text.textContent = body;
-        pill.classList.add('visible');
-      } else {
-        pill.classList.remove('visible');
-      }
-      syncToSW(false);
-    }
+    // keeps the service worker's copy of tasks/events current (needed for reminders)
+    function syncReminders() { syncToSW(false); }
 
     const LATE_WINDOW_MS = 12 * 3600 * 1000; // missed while the phone was asleep? still tell me (up to 12 h)
 
@@ -1905,7 +1809,7 @@
         state.tasks = state.tasks.filter(t => !selected.has(t.id));
         state.tasks.forEach(t => { if (fids.includes(t.folderId)) t.folderId = ''; });
         state.taskFolders = state.taskFolders.filter(f => !fids.includes(f.id));
-        saveState(); exitSelect(); renderTasks(); updateStaticSummary();
+        saveState(); exitSelect(); renderTasks(); syncReminders();
         showToast('Deleted');
       }
     }
@@ -2038,7 +1942,7 @@
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
           const task = state.tasks.find(x => x.id === btn.dataset.toggle);
-          if (task) { task.done = !task.done; saveState(); renderTasks(); popTask(task.id); updateStaticSummary(); }
+          if (task) { task.done = !task.done; saveState(); renderTasks(); popTask(task.id); syncReminders(); }
         });
       });
 
@@ -2046,7 +1950,7 @@
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
           state.tasks = state.tasks.filter(x => x.id !== btn.dataset.delTask);
-          saveState(); renderTasks(); updateStaticSummary();
+          saveState(); renderTasks(); syncReminders();
         });
       });
 
@@ -2058,7 +1962,7 @@
           if (!tasksInFolder.length) return;
           const targetDone = !tasksInFolder.every(t => t.done);
           tasksInFolder.forEach(t => { t.done = targetDone; });
-          saveState(); renderTasks(); updateStaticSummary();
+          saveState(); renderTasks(); syncReminders();
         });
       });
 
@@ -2310,7 +2214,7 @@
         let changed = false;
         if (!cancelled && d.target) changed = commit(d.target);
         drag = null;
-        saveState(); renderTasks(); updateStaticSummary();
+        saveState(); renderTasks(); syncReminders();
         if (changed) showToast(d.kind === 'folder' ? 'Folder moved' : 'Task moved');
       }
 
@@ -2474,7 +2378,7 @@
       agenda.querySelectorAll('[data-del-ev]').forEach(btn => {
         btn.addEventListener('click', () => {
           state.events = state.events.filter(e => e.id !== btn.dataset.delEv);
-          saveState(); renderCalendar(); updateStaticSummary();
+          saveState(); renderCalendar(); syncReminders();
         });
       });
     }
@@ -2840,16 +2744,16 @@
     document.addEventListener('DOMContentLoaded', () => {
       try { applyTheme(); } catch (e) { console.error(e); }
       try { renderNotes(); } catch (e) { console.error(e); }
-      try { updateStaticSummary(); } catch (e) { console.error(e); }
+      try { syncReminders(); } catch (e) { console.error(e); }
       try { pullPending(); syncBackgroundRefresh(); } catch (e) { console.error(e); }
 
       setInterval(() => {
-        try { checkReminders(); updateStaticSummary(); } catch {}
+        try { checkReminders(); syncReminders(); } catch {}
       }, 15000);
 
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
-          try { pullPending(); checkReminders(); updateStaticSummary(); } catch {}
+          try { pullPending(); checkReminders(); syncReminders(); } catch {}
         } else {
           try { syncToSW(true); } catch {}   // leaving the app: make sure the pinned notification is fresh
         }
@@ -2886,14 +2790,6 @@
       document.getElementById('setLite').addEventListener('change', (e) => {
         state.settings.lite = e.target.checked; saveState(); applyTheme();
       });
-      const applyEmoji = (v) => {
-        state.settings.emoji = firstGrapheme(v);
-        saveState(); applyTheme(); updateStaticSummary(); syncToSW(true);
-      };
-      document.querySelectorAll('#emojiPicks [data-emoji]').forEach(b => b.addEventListener('click', () => {
-        const emo = document.getElementById('setEmoji'); emo.value = b.dataset.emoji; applyEmoji(b.dataset.emoji);
-      }));
-      document.getElementById('setEmoji').addEventListener('change', (e) => { applyEmoji(e.target.value); e.target.value = state.settings.emoji; });
 
       document.getElementById('btnAddTaskFolder').addEventListener('click', () => openFolderModal('tasks'));
       document.getElementById('btnClearFolderDeadline').addEventListener('click', () => {
@@ -2919,7 +2815,7 @@
             state.taskFolders.push({ id: 'tf' + Date.now(), name, collapsed: false, date, time });
           }
           editingTaskFolderId = null;
-          saveState(); renderTasks(); updateStaticSummary();
+          saveState(); renderTasks(); syncReminders();
         }
         document.getElementById('folderModal').classList.remove('open');
       });
@@ -2947,7 +2843,7 @@
         });
         document.getElementById('taskTitleInput').value = '';
         document.getElementById('taskModal').classList.remove('open');
-        saveState(); renderTasks(); updateStaticSummary();
+        saveState(); renderTasks(); syncReminders();
       });
 
       document.getElementById('calPrev').addEventListener('click', () => { calDate.setMonth(calDate.getMonth() - 1); renderCalendar(); });
@@ -2976,7 +2872,7 @@
         });
         document.getElementById('eventTitleInput').value = '';
         document.getElementById('eventModal').classList.remove('open');
-        saveState(); renderCalendar(); updateStaticSummary();
+        saveState(); renderCalendar(); syncReminders();
       });
 
       document.getElementById('btnSettings').addEventListener('click', () => {
@@ -3004,20 +2900,6 @@
         }
         state.settings.notifications = e.target.checked; saveState();
         syncToSW(true); syncBackgroundRefresh();
-      });
-      document.getElementById('setStaticNotif').addEventListener('change', async (e) => {
-        if (e.target.checked) {
-          const ok = await ensureNotifPermission();
-          if (!ok) { e.target.checked = false; return; }
-        }
-        state.settings.staticNotification = e.target.checked; saveState(); updateStaticSummary();
-        syncToSW(true); syncBackgroundRefresh();
-      });
-      document.getElementById('setStaticPinned').addEventListener('change', (e) => {
-        state.settings.staticPinned = e.target.checked; saveState(); syncToSW(true);
-      });
-      document.getElementById('btnUpdateStatic').addEventListener('click', () => {
-        updateStaticSummary(); syncToSW(true); showToast('Summary updated');
       });
 
       document.getElementById('edBack').addEventListener('click', closeNoteEditor);

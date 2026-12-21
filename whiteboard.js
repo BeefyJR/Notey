@@ -491,10 +491,12 @@
 
   function sheet(html, onPick) {
     const d = document.createElement('div');
-    d.className = 'overlay open'; d.style.zIndex = 2600;
+    d.className = 'overlay'; d.style.zIndex = 2600;
     d.innerHTML = `<div class="modal-sheet">${html}</div>`;
-    d.onclick = (e) => { const k = e.target.closest('[data-k]'); if (k || e.target === d) d.remove(); if (k) onPick(k.dataset.k); };
+    const shut = () => { d.classList.remove('open'); setTimeout(() => d.remove(), 380); };
+    d.onclick = (e) => { const k = e.target.closest('[data-k]'); if (k || e.target === d) shut(); if (k) onPick(k.dataset.k); };
     document.body.appendChild(d);
+    requestAnimationFrame(() => requestAnimationFrame(() => d.classList.add('open')));
   }
   const row = (k, i, t, sub, danger) => `<button class="btn-secondary" data-k="${k}" style="display:flex;align-items:center;gap:14px;width:100%;margin-top:8px;text-align:left;${danger ? 'color:var(--danger)' : ''}">${icon(i)}<span style="flex:1"><b>${t}</b>${sub ? `<br><span style="font-size:12px;color:var(--text-muted)">${sub}</span>` : ''}</span></button>`;
 
