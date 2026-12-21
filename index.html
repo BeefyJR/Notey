@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-accent="amber">
+<html lang="en" data-theme="dark" data-accent="ocean">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content" />
@@ -16,9 +16,9 @@
   <style>
     :root {
       --font: 'Inter', system-ui, -apple-system, sans-serif;
-      --accent: #ffc107;
-      --accent-soft: rgba(255, 193, 7, 0.16);
-      --on-accent: #111111;
+      --accent: #64b5f6;
+      --accent-soft: rgba(100, 181, 246, 0.2);
+      --on-accent: #0b1e2e;
 
       --bg: #000000;
       --surface: #141416;
@@ -100,7 +100,7 @@
     #staticSummaryPill strong { color: var(--text); }
 
     .view-container {
-      flex: 1; overflow-y: auto; padding: 4px 16px calc(var(--nav-h) + 84px);
+      flex: 1; overflow-y: auto; padding: 4px 16px calc(var(--nav-h) + 76px);
     }
     .view { display: none; }
     .view.active { display: block; }
@@ -200,7 +200,21 @@
       transform: scale(0.96); background: var(--accent-soft);
       transition: transform 1s linear, background 1s linear;
     }
-    .task-item.drag-source, .task-tree-item.drag-source { opacity: 0.3; }
+    .task-item.drag-source, .task-tree-item.drag-source, .task-folder-block.drag-source { opacity: 0.3; }
+    .task-folder-header { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    .task-folder-block.hold-pending { transform: scale(0.97); background: var(--accent-soft); transition: transform 1s linear, background 1s linear; }
+    .task-folder-block.drop-before { box-shadow: 0 -3px 0 0 var(--accent); }
+    .task-folder-block.drop-after { box-shadow: 0 3px 0 0 var(--accent); }
+    .task-folder-block.drag-ghost { padding-bottom: 12px; }
+    .task-folder-block.drag-ghost .task-folder-children { display: none; }
+    .task-folder-titlewrap { flex: 1; min-width: 0; }
+    .task-folder-deadline {
+      margin-top: 3px; font-size: 11.5px; font-weight: 500; color: var(--text-muted);
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .task-folder-deadline.overdue { color: #ff6961; }
+    .task-folder-deadline.soon { color: var(--accent); }
+    .task-folder-deadline.done { text-decoration: line-through; opacity: 0.6; }
     .drag-ghost {
       position: fixed !important; z-index: 9999; pointer-events: none;
       margin: 0 !important; background: var(--surface-3) !important;
@@ -267,7 +281,8 @@
     .badge.medium { background: rgba(255,193,7,0.18); color: #ffd44d; }
     .badge.low { background: rgba(50,215,75,0.18); color: #5ce674; }
 
-    .cal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .cal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+    .cal-header .icon-btn { width: 34px; height: 34px; }
     .cal-month-btn {
       margin: 0; font-size: 18px; font-weight: 600;
       background: transparent; border: none; color: var(--text);
@@ -276,17 +291,17 @@
       padding: 6px 12px; border-radius: 12px; transition: background 0.15s;
     }
     .cal-month-btn:active { background: var(--surface-3); }
-    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; margin-bottom: 18px; }
-    .cal-dow { font-size: 11px; color: var(--text-muted); font-weight: 600; padding-bottom: 4px; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; margin-bottom: 8px; }
+    .cal-dow { font-size: 10.5px; color: var(--text-muted); font-weight: 600; padding-bottom: 2px; }
     .cal-day {
-      aspect-ratio: 1; border-radius: 12px; border: 1px solid transparent;
+      aspect-ratio: 1.3; border-radius: 11px; border: 1px solid transparent;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      font-size: 14px; cursor: pointer; position: relative; background: transparent; color: var(--text);
+      font-size: 13.5px; cursor: pointer; position: relative; background: transparent; color: var(--text);
     }
     .cal-day.empty { pointer-events: none; }
     .cal-day.today { border-color: var(--accent); font-weight: 700; }
     .cal-day.selected { background: var(--accent); color: var(--on-accent); font-weight: 700; }
-    .cal-dots { display: flex; gap: 3px; position: absolute; bottom: 5px; }
+    .cal-dots { display: flex; gap: 3px; position: absolute; bottom: 3px; }
     .cal-dot { width: 4px; height: 4px; border-radius: 999px; background: var(--accent); }
     .cal-day.selected .cal-dot { background: var(--on-accent); }
 
@@ -462,12 +477,27 @@
 
     span.notey-hl { border-radius: 4px; padding: 0 2px; }
 
+    .editor-scroll { overflow-x: hidden; display: flex; flex-direction: column; padding-bottom: 10px; }
+    .editor-scroll > * { flex-shrink: 0; }
+    /* canvas fills the space down to the toolbar, and grows when the note has more text */
+    #noteCanvas { overflow: hidden; flex: 1 0 auto; min-height: 0; }
     .free-img-wrap {
-      position: absolute; border-radius: 12px; overflow: visible;
+      position: absolute; max-width: 100%; border-radius: 12px; overflow: visible;
       border: 2px solid transparent; touch-action: none; cursor: move;
       z-index: 5;
     }
     .free-img-wrap.selected { border-color: var(--accent); }
+    .img-handle {
+      display: none; position: absolute; top: -3px; right: -3px; width: 14px; height: 14px; border-radius: 50%;
+      background: var(--accent); border: 2px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,0.5);
+      cursor: nesw-resize; touch-action: none; z-index: 3;
+    }
+    .img-handle::after { content: ''; position: absolute; inset: -14px; border-radius: 50%; } /* bigger touch area */
+    .free-img-wrap.selected .img-handle { display: block; }
+    .free-img-wrap.scaling .img-handle { scale: 1.3; }
+    #wrapLayer { height: 0; pointer-events: none; }
+    .wrap-float { pointer-events: none; }
+    .img-controls .mode-btn.active { background: var(--accent-soft); color: var(--accent); }
     .free-img-wrap img { width: 100%; display: block; border-radius: 10px; pointer-events: none; }
     .img-controls {
       position: fixed;
@@ -529,9 +559,304 @@
     .empty-state {
       text-align: center; color: var(--text-muted); padding: 48px 20px; font-size: 14px;
     }
+
+    /* =====================================================================
+       iOS 26 "Liquid Glass" + Apple-style motion layer
+       ===================================================================== */
+    :root {
+      --spring: cubic-bezier(.34, 1.45, .5, 1);
+      --spring-soft: cubic-bezier(.25, 1.1, .4, 1);
+      --ease-out: cubic-bezier(.22, 1, .36, 1);
+      --pill-h: 64px;
+      --nav-h: calc(var(--pill-h) + 22px + env(safe-area-inset-bottom, 0px));
+
+      --glass-tint: rgba(255, 255, 255, 0.075);
+      --glass-tint-2: rgba(255, 255, 255, 0.02);
+      --glass-fill: rgba(40, 40, 46, 0.5);
+      --glass-sheet: linear-gradient(160deg, rgba(70, 70, 80, 0.62), rgba(26, 26, 30, 0.74));
+      --glass-field: rgba(255, 255, 255, 0.08);
+      --glass-field-border: rgba(255, 255, 255, 0.12);
+      --glass-blur: blur(14px) saturate(185%) brightness(1.08);
+      --glass-shadow: 0 14px 34px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+      --glass-hi: inset 0 1.5px 2px rgba(255, 255, 255, 0.38), inset 0 -1px 2px rgba(255, 255, 255, 0.12), inset 0 0 0 0.5px rgba(255, 255, 255, 0.14), inset 0 0 22px rgba(255, 255, 255, 0.05);
+      --glass-ink: rgba(255, 255, 255, 0.66);
+    }
+    @supports (transition-timing-function: linear(0, 1)) {
+      :root {
+        --spring: linear(0, 0.103, 0.331, 0.589, 0.815, 0.98, 1.079, 1.122, 1.123, 1.101, 1.069, 1.038, 1.012, 0.996, 0.987, 0.984, 0.986, 0.989, 0.993, 0.997, 1, 1.001, 1.002, 1.002, 1.002, 1.001, 1.001, 1, 1);
+        --spring-soft: linear(0, 0.096, 0.294, 0.505, 0.685, 0.822, 0.915, 0.972, 1.003, 1.016, 1.02, 1.018, 1.014, 1.01, 1.006, 1.004, 1.002, 1.001, 1, 1, 1, 1, 1, 1, 1);
+      }
+    }
+    [data-theme="light"] {
+      --glass-tint: rgba(255, 255, 255, 0.55);
+      --glass-tint-2: rgba(255, 255, 255, 0.2);
+      --glass-fill: rgba(255, 255, 255, 0.6);
+      --glass-sheet: linear-gradient(160deg, rgba(255, 255, 255, 0.82), rgba(244, 244, 250, 0.7));
+      --glass-field: rgba(0, 0, 0, 0.05);
+      --glass-field-border: rgba(0, 0, 0, 0.08);
+      --glass-blur: blur(16px) saturate(190%);
+      --glass-shadow: 0 14px 34px rgba(30, 30, 60, 0.2), 0 2px 8px rgba(30, 30, 60, 0.1);
+      --glass-hi: inset 0 1.5px 2px rgba(255, 255, 255, 0.95), inset 0 -1px 2px rgba(255, 255, 255, 0.5), inset 0 0 0 0.5px rgba(255, 255, 255, 0.7);
+      --glass-ink: rgba(0, 0, 0, 0.5);
+    }
+
+    /* soft ambient colour so the glass has something to refract on pure black */
+    #app { isolation: isolate; }
+    #app::before {
+      content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: 48vh; z-index: -1; pointer-events: none;
+      background:
+        radial-gradient(60% 70% at 18% 100%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 70%),
+        radial-gradient(55% 65% at 90% 100%, rgba(90, 130, 255, 0.13), transparent 72%);
+    }
+    [data-theme="light"] #app::before { opacity: 0.55; }
+
+    /* ---------- shared glass surfaces ---------- */
+    .bottom-nav, #toast, .img-controls, .editor-toolbar, .fab {
+      -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+    }
+    .bottom-nav::before, #toast::before, .img-controls::before, .editor-toolbar::before, .fab::before {
+      content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.3px; pointer-events: none;
+      background: linear-gradient(155deg, rgba(255,255,255,0.8), rgba(255,255,255,0.1) 32%, rgba(255,255,255,0.03) 62%, rgba(255,255,255,0.5));
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor; mask-composite: exclude;
+    }
+    [data-theme="light"] .bottom-nav::before, [data-theme="light"] #toast::before,
+    [data-theme="light"] .img-controls::before, [data-theme="light"] .editor-toolbar::before {
+      background: linear-gradient(155deg, rgba(255,255,255,1), rgba(255,255,255,0.35) 40%, rgba(255,255,255,0.2) 60%, rgba(255,255,255,0.9));
+    }
+
+    /* ---------- floating liquid-glass tab bar ---------- */
+    .bottom-nav {
+      left: 0; right: 0; margin: 0 auto;
+      width: min(calc(100% - 40px), 380px); max-width: none; height: var(--pill-h);
+      bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+      padding: 0 6px; border: none; border-radius: 999px; overflow: visible;
+      background: linear-gradient(135deg, var(--glass-tint), var(--glass-tint-2));
+      box-shadow: var(--glass-hi), var(--glass-shadow);
+      touch-action: none; user-select: none; -webkit-user-select: none;
+      animation: navIn 0.9s var(--spring) 0.1s backwards;
+    }
+    .lg-refract .bottom-nav {
+      -webkit-backdrop-filter: url(#lgRefract) blur(7px) saturate(190%) brightness(1.1);
+      backdrop-filter: url(#lgRefract) blur(7px) saturate(190%) brightness(1.1);
+    }
+    @keyframes navIn { from { translate: 0 46px; scale: 0.82; opacity: 0; } }
+
+    .nav-indicator {
+      position: absolute; top: 6px; bottom: 6px; left: 0; z-index: 0; pointer-events: none;
+      width: var(--iw, 0px); translate: var(--ix, 0px) 0; opacity: 0;
+      border-radius: 999px;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.22), rgba(255,255,255,0.06)),
+        color-mix(in srgb, var(--accent) 16%, transparent);
+      box-shadow: inset 0 1.5px 1.5px rgba(255,255,255,0.55), inset 0 -1px 2px rgba(255,255,255,0.18),
+                  inset 0 0 0 0.5px rgba(255,255,255,0.22), 0 3px 12px rgba(0,0,0,0.28);
+    }
+    .bottom-nav.ready .nav-indicator {
+      opacity: 1;
+      transition: translate 0.65s var(--spring), width 0.65s var(--spring), scale 0.4s var(--spring), opacity 0.4s;
+    }
+    .bottom-nav.pressed .nav-indicator {
+      scale: 1.12 1.14;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.34), rgba(255,255,255,0.12)),
+        color-mix(in srgb, var(--accent) 22%, transparent);
+    }
+    [data-theme="light"] .nav-indicator {
+      background: linear-gradient(180deg, rgba(255,255,255,0.9), rgba(255,255,255,0.45)),
+                  color-mix(in srgb, var(--accent) 14%, transparent);
+      box-shadow: inset 0 1.5px 1.5px #fff, 0 3px 12px rgba(30,30,60,0.16);
+    }
+
+    .nav-btn {
+      position: relative; z-index: 1; gap: 2px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.1px;
+      color: var(--glass-ink); transition: color 0.3s var(--ease-out);
+    }
+    .nav-btn .material-symbols-rounded {
+      font-size: 24px; font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      transition: font-variation-settings 0.35s var(--ease-out);
+    }
+    .nav-pill { padding: 0; transition: transform 0.55s var(--spring); }
+    .nav-btn.active { color: var(--accent); }
+    .nav-btn.active .nav-pill { background: none; color: inherit; padding: 0; transform: translateY(-1px) scale(1.1); }
+    .nav-btn.active .material-symbols-rounded { font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24; }
+    .nav-btn:active .nav-pill { transform: scale(0.9); }
+
+    /* ---------- liquid-glass FAB ---------- */
+    .fab {
+      width: 58px; height: 58px; border-radius: 50%; border: none;
+      bottom: calc(var(--nav-h) + 8px);
+      background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 88%, #fff 12%), color-mix(in srgb, var(--accent) 70%, transparent));
+      box-shadow: inset 0 2px 1.5px rgba(255,255,255,0.7), inset 0 -3px 6px rgba(0,0,0,0.14),
+                  inset 0 0 0 0.5px rgba(255,255,255,0.35),
+                  0 12px 30px color-mix(in srgb, var(--accent) 34%, transparent), 0 4px 12px rgba(0,0,0,0.35);
+      transition: scale 0.45s var(--spring);
+      animation: fabIn 0.9s var(--spring) 0.25s backwards;
+    }
+    .fab::before { opacity: 0.55; }
+    .fab .material-symbols-rounded { transition: rotate 0.55s var(--spring); }
+    .fab:active { scale: 0.88; }
+    .fab:active .material-symbols-rounded { rotate: 90deg; }
+    @keyframes fabIn { from { scale: 0.2; rotate: -60deg; opacity: 0; } }
+    @media (min-width: 681px) { .fab { right: calc(50% - 320px); } }
+
+    /* ---------- sheets / modals ---------- */
+    .overlay {
+      background: none; padding: 0 8px calc(8px + env(safe-area-inset-bottom, 0px));
+      transition: display 0.6s allow-discrete;
+    }
+    .overlay::before {
+      content: ''; position: absolute; inset: 0; pointer-events: none;
+      background: rgba(0, 0, 0, 0.38);
+      -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px);
+      opacity: 0; transition: opacity 0.45s var(--ease-out);
+    }
+    .overlay.open::before { opacity: 1; }
+    @starting-style { .overlay.open::before { opacity: 0; } }
+
+    .modal-sheet {
+      position: relative; max-width: 640px; border: none; border-radius: 34px; padding: 22px 20px 22px;
+      background: var(--glass-sheet);
+      -webkit-backdrop-filter: blur(34px) saturate(190%); backdrop-filter: blur(34px) saturate(190%);
+      box-shadow: var(--glass-hi), 0 26px 64px rgba(0, 0, 0, 0.55);
+      transform: translateY(112%) scale(0.95); opacity: 0;
+      transition: transform 0.62s var(--spring-soft), opacity 0.3s var(--ease-out);
+    }
+    .overlay.open .modal-sheet { transform: none; opacity: 1; }
+    @starting-style { .overlay.open .modal-sheet { transform: translateY(112%) scale(0.95); opacity: 0; } }
+    .modal-sheet .field input, .modal-sheet .field select, .modal-sheet .field textarea {
+      background: var(--glass-field); border-color: var(--glass-field-border); border-radius: 14px;
+      transition: border-color 0.25s, background 0.25s, box-shadow 0.25s;
+    }
+    .modal-sheet .field input:focus, .modal-sheet .field select:focus, .modal-sheet .field textarea:focus {
+      border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent);
+    }
+    .modal-sheet .btn-secondary { background: var(--glass-field); border-color: var(--glass-field-border); }
+    .modal-sheet .btn-primary {
+      box-shadow: inset 0 1.5px 1px rgba(255,255,255,0.5), 0 8px 20px color-mix(in srgb, var(--accent) 30%, transparent);
+    }
+
+    /* ---------- full-screen editor push ---------- */
+    #noteEditor {
+      opacity: 0; translate: 36px 0; scale: 0.975; transform-origin: 70% 50%;
+      transition: opacity 0.3s var(--ease-out), translate 0.55s var(--spring-soft), scale 0.55s var(--spring-soft), display 0.55s allow-discrete;
+    }
+    #noteEditor.open { opacity: 1; translate: none; scale: none; }
+    @starting-style { #noteEditor.open { opacity: 0; translate: 36px 0; scale: 0.975; } }
+
+    .editor-toolbar {
+      margin: 4px 14px calc(10px + env(safe-area-inset-bottom, 0px)); padding: 6px 8px;
+      border: none; border-radius: 999px;
+      background: linear-gradient(135deg, var(--glass-tint), var(--glass-tint-2)), var(--glass-fill);
+      box-shadow: var(--glass-hi), var(--glass-shadow);
+    }
+    .tray {
+      margin: 0 14px 8px; border: none; border-radius: 24px;
+      background: linear-gradient(135deg, var(--glass-tint), var(--glass-tint-2)), var(--glass-fill);
+      box-shadow: var(--glass-hi);
+      display: none; opacity: 0; translate: 0 14px; scale: 0.97;
+      transition: opacity 0.25s var(--ease-out), translate 0.5s var(--spring), scale 0.5s var(--spring), display 0.5s allow-discrete;
+    }
+    .tray.open { display: flex; opacity: 1; translate: none; scale: none; }
+    @starting-style { .tray.open { opacity: 0; translate: 0 14px; scale: 0.97; } }
+
+    .img-controls {
+      background: linear-gradient(135deg, var(--glass-tint), var(--glass-tint-2)), var(--glass-fill);
+      border: none; box-shadow: var(--glass-hi), var(--glass-shadow);
+      display: none; opacity: 0; scale: 0.8;
+      transition: opacity 0.2s, scale 0.45s var(--spring), display 0.45s allow-discrete;
+    }
+    .img-controls.open { display: flex; opacity: 1; scale: 1; }
+    @starting-style { .img-controls.open { opacity: 0; scale: 0.8; } }
+
+    /* ---------- toast ---------- */
+    #toast {
+      border: none; transform: none; translate: -50% 22px; scale: 0.88;
+      background: linear-gradient(135deg, var(--glass-tint), var(--glass-tint-2)), var(--glass-fill);
+      box-shadow: var(--glass-hi), var(--glass-shadow);
+      transition: opacity 0.25s var(--ease-out), translate 0.55s var(--spring), scale 0.55s var(--spring);
+    }
+    #toast.show { translate: -50% 0; scale: 1; }
+
+    /* ---------- page / tab transitions ---------- */
+    .view.active { animation: viewIn 0.55s var(--ease-out) backwards; }
+    @keyframes viewIn {
+      from { opacity: 0; translate: var(--vx, 0px) 10px; scale: 0.985; filter: blur(6px); }
+    }
+    .view-container.stagger :is(.note-card, .task-folder-block, .task-item, .agenda-item) {
+      animation: riseIn 0.7s var(--spring-soft) backwards;
+      animation-delay: calc(var(--i, 0) * 38ms + 50ms);
+    }
+    .view-container.stagger :is(.note-card,.task-folder-block,.task-item,.agenda-item):nth-child(1) { --i: 0; }
+    .view-container.stagger :is(.note-card,.task-folder-block,.task-item,.agenda-item):nth-child(2) { --i: 1; }
+    .view-container.stagger :is(.note-card,.task-folder-block,.task-item,.agenda-item):nth-child(3) { --i: 2; }
+    .view-container.stagger :is(.note-card,.task-folder-block,.task-item,.agenda-item):nth-child(4) { --i: 3; }
+    .view-container.stagger :is(.note-card,.task-folder-block,.task-item,.agenda-item):nth-child(5) { --i: 4; }
+    .view-container.stagger :is(.note-card,.task-folder-block,.task-item,.agenda-item):nth-child(6) { --i: 5; }
+    .view-container.stagger :is(.note-card,.task-folder-block,.task-item,.agenda-item):nth-child(7) { --i: 6; }
+    .view-container.stagger :is(.note-card,.task-folder-block,.task-item,.agenda-item):nth-child(8) { --i: 7; }
+    .view-container.stagger :is(.note-card,.task-folder-block,.task-item,.agenda-item):nth-child(9) { --i: 8; }
+    .view-container.stagger :is(.note-card,.task-folder-block,.task-item,.agenda-item):nth-child(10) { --i: 9; }
+    @keyframes riseIn { from { opacity: 0; translate: 0 22px; scale: 0.94; } }
+
+    /* ---------- press feedback (springy) ---------- */
+    .icon-btn, .chip, .month-btn, .btn-primary, .btn-secondary, .pill-toggle, .cal-day, .droplet-btn, .swatch {
+      transition: scale 0.4s var(--spring), background 0.2s, color 0.2s, border-color 0.2s, opacity 0.2s;
+    }
+    .icon-btn:active { scale: 0.82; }
+    .chip:active, .month-btn:active, .pill-toggle:active { scale: 0.93; }
+    .btn-primary:active, .btn-secondary:active { scale: 0.97; }
+    .cal-day:active { scale: 0.88; }
+    .swatch:active, .droplet-btn:active { scale: 0.85; }
+    .note-card { transition: scale 0.45s var(--spring), background 0.2s; }
+    .note-card:active { transform: none; scale: 0.955; }
+    .agenda-item, .task-item, .task-tree-item { transition: scale 0.4s var(--spring), background 0.3s, border-color 0.3s; }
+    .search-box { transition: scale 0.5s var(--spring), border-color 0.25s, box-shadow 0.25s; }
+    .search-box:focus-within {
+      scale: 1.015; border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent);
+    }
+
+    /* iOS-style switch: stretchy knob */
+    .slider { transition: background 0.35s var(--ease-out); }
+    .slider::before {
+      transition: transform 0.5s var(--spring), width 0.3s var(--spring), background 0.3s;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.32);
+    }
+    .switch:active .slider::before { width: 27px; }
+    .switch:active input:checked + .slider::before { transform: translateX(13px); }
+    .accent-dot { transition: transform 0.45s var(--spring), border-color 0.2s; }
+    .accent-dot:active { transform: scale(0.85); }
+
+    /* ---------- little moments ---------- */
+    .cal-day.selected { animation: selPop 0.55s var(--spring); }
+    @keyframes selPop { from { scale: 0.7; } }
+    .just-toggled { animation: rowNudge 0.55s var(--spring); }
+    .just-toggled .task-check { animation: checkPop 0.55s var(--spring); }
+    .just-toggled .task-check .material-symbols-rounded { animation: tickIn 0.45s var(--spring) 0.05s backwards; }
+    @keyframes rowNudge { 30% { scale: 0.97; } }
+    @keyframes checkPop { 0% { scale: 0.6; } 100% { scale: 1; } }
+    @keyframes tickIn { from { scale: 0; rotate: -40deg; opacity: 0; } }
+    .empty-state { animation: riseIn 0.7s var(--spring-soft) backwards; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important; animation-delay: 0ms !important;
+        transition-duration: 0.01ms !important; transition-delay: 0ms !important;
+      }
+    }
   </style>
 </head>
 <body>
+  <!-- Liquid-glass refraction map (used by Chromium; others fall back to plain frosted glass) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <filter id="lgRefract" x="0" y="0" width="100%" height="100%" filterUnits="objectBoundingBox" color-interpolation-filters="sRGB">
+      <feImage href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='380' height='64' viewBox='0 0 380 64' preserveAspectRatio='none'><defs><linearGradient id='x' x1='0' x2='1' y1='0' y2='0'><stop offset='0' stop-color='rgb(255,0,0)'/><stop offset='.1' stop-color='rgb(128,0,0)'/><stop offset='.9' stop-color='rgb(128,0,0)'/><stop offset='1' stop-color='rgb(0,0,0)'/></linearGradient><linearGradient id='y' x1='0' x2='0' y1='0' y2='1'><stop offset='0' stop-color='rgb(0,0,255)'/><stop offset='.3' stop-color='rgb(0,0,128)'/><stop offset='.7' stop-color='rgb(0,0,128)'/><stop offset='1' stop-color='rgb(0,0,0)'/></linearGradient></defs><rect width='380' height='64' fill='black'/><rect width='380' height='64' fill='url(%23x)' style='mix-blend-mode:screen'/><rect width='380' height='64' fill='url(%23y)' style='mix-blend-mode:screen'/></svg>" preserveAspectRatio="none" result="map" />
+      <feDisplacementMap in="SourceGraphic" in2="map" scale="30" xChannelSelector="R" yChannelSelector="B" />
+    </filter>
+  </svg>
+
   <div id="app">
     <header class="topbar">
       <h1 id="pageTitle">Notey</h1>
@@ -568,7 +893,7 @@
             <span class="material-symbols-rounded" style="font-size:16px">create_new_folder</span> Folder
           </button>
         </div>
-        <div class="drag-hint">Tip: hold a task for 1 second, then drag it up, down or into a folder.</div>
+        <div class="drag-hint">Tip: hold a task or folder for 1 second, then drag it up or down. Drop a task on a folder to put it inside.</div>
         <div id="tasksList"></div>
       </section>
 
@@ -592,6 +917,7 @@
     </button>
 
     <nav class="bottom-nav">
+      <span class="nav-indicator" aria-hidden="true"></span>
       <button class="nav-btn active" data-tab="notes">
         <span class="nav-pill"><span class="material-symbols-rounded">description</span></span>
         <span>Notes</span>
@@ -634,12 +960,14 @@
         <select id="noteFolderSelect"></select>
       </div>
       <div id="noteCanvas">
+        <div id="wrapLayer" aria-hidden="true"></div>
         <div id="noteBody" contenteditable="true" spellcheck="true"></div>
       </div>
     </div>
 
     <div class="img-controls" id="imgControls">
-      <input type="range" id="imgSizeRange" min="80" max="420" value="180" style="width:110px" />
+      <input type="range" id="imgSizeRange" min="60" max="600" value="180" style="width:96px" />
+      <button class="icon-btn mode-btn" id="imgWrap" title="Keep text from going under the image" style="width:32px;height:32px"><span class="material-symbols-rounded" style="font-size:18px">wrap_text</span></button>
       <button class="icon-btn" id="imgFront" title="Bring to front" style="width:32px;height:32px"><span class="material-symbols-rounded" style="font-size:18px">flip_to_front</span></button>
       <button class="icon-btn" id="imgRemove" title="Delete image" style="width:32px;height:32px;color:var(--danger)"><span class="material-symbols-rounded" style="font-size:18px">delete</span></button>
     </div>
@@ -716,6 +1044,13 @@
         <label>Folder Name</label>
         <input type="text" id="folderNameInput" placeholder="e.g., School, Work, Shopping" />
       </div>
+      <div id="folderDeadlineFields">
+        <div style="display:flex;gap:10px">
+          <div class="field" style="flex:1"><label>Deadline date (optional)</label><input type="date" id="folderDateInput" /></div>
+          <div class="field" style="flex:1"><label>Deadline time (reminder)</label><input type="time" id="folderTimeInput" /></div>
+        </div>
+        <button class="btn-secondary" id="btnClearFolderDeadline" type="button" style="margin:-2px 0 14px">Clear deadline</button>
+      </div>
       <button class="btn-primary" id="btnSaveFolder">Create Folder</button>
     </div>
   </div>
@@ -756,13 +1091,13 @@
       <div class="field">
         <label>Event Type</label>
         <select id="eventTypeInput">
-          <option value="event" selected>📅 Udalosť (Event)</option>
-          <option value="birthday">🎂 Narodeniny (Birthday)</option>
-          <option value="nameday">🎉 Meniny (Name Day)</option>
-          <option value="holiday">🎄 Sviatok (Holiday)</option>
-          <option value="meeting">🤝 Stretnutie (Meeting)</option>
-          <option value="anniversary">💍 Výročie (Anniversary)</option>
-          <option value="other">📌 Iné (Other)</option>
+          <option value="event" selected>📅 Event</option>
+          <option value="birthday">🎂 Birthday</option>
+          <option value="nameday">🎉 Name Day</option>
+          <option value="holiday">🎄 Holiday</option>
+          <option value="meeting">🤝 Meeting</option>
+          <option value="anniversary">💍 Anniversary</option>
+          <option value="other">📌 Other</option>
         </select>
       </div>
       <div class="field"><label>Event Title</label><input type="text" id="eventTitleInput" placeholder="e.g., Dentist appointment" /></div>
@@ -818,9 +1153,9 @@
       <div class="setting-row" style="flex-direction:column;align-items:flex-start">
         <div class="setting-info"><strong>Accent Color</strong></div>
         <div class="accent-dots" id="accentDots">
-          <button class="accent-dot active" data-accent="amber" style="background:#ffc107"></button>
+          <button class="accent-dot" data-accent="amber" style="background:#ffc107"></button>
           <button class="accent-dot" data-accent="sage" style="background:#8ab899"></button>
-          <button class="accent-dot" data-accent="ocean" style="background:#64b5f6"></button>
+          <button class="accent-dot active" data-accent="ocean" style="background:#64b5f6"></button>
           <button class="accent-dot" data-accent="lavender" style="background:#b39ddb"></button>
           <button class="accent-dot" data-accent="sunset" style="background:#ff8a65"></button>
         </div>
@@ -853,10 +1188,22 @@
       <div style="display:flex;gap:8px;margin-top:14px">
         <button class="btn-secondary" id="btnUpdateStatic" style="flex:1">Update Summary</button>
       </div>
+      <div style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:12px">Notey build 11 · English</div>
     </div>
   </div>
 
   <div id="toast"></div>
+
+  <div class="overlay" id="confirmModal" style="z-index:3000">
+    <div class="modal-sheet">
+      <div class="modal-title"><span id="confirmTitle">Delete?</span></div>
+      <p id="confirmText" style="color:var(--text-muted);font-size:14px;line-height:1.45;margin:0 0 18px"></p>
+      <div style="display:flex;gap:10px">
+        <button class="btn-secondary" id="confirmNo" style="flex:1">Cancel</button>
+        <button class="btn-primary" id="confirmYes" style="flex:1;background:var(--danger);color:#fff">Delete</button>
+      </div>
+    </div>
+  </div>
 
   <script src="./summary.js"></script>
   <script>
@@ -865,7 +1212,7 @@
 
     const EVENT_TYPES = NOTEY_EVENT_TYPES; // defined in summary.js (shared with the service worker)
 
-    const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Máj', 'Jún', 'Júl', 'Aug', 'Sep', 'Okt', 'Nov', 'Dec'];
+    const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', async () => {
@@ -914,7 +1261,8 @@
       firedReminders: [],
       settings: {
         dark: true,
-        accent: 'amber',
+        accent: 'ocean',
+        accentV2: true,
         notifications: false,
         staticNotification: false,
         staticPinned: true
@@ -930,6 +1278,7 @@
     let activeNoteFolder = 'all';
     let taskFilter = 'all';
     let folderModalTarget = 'notes';
+    let editingTaskFolderId = null;
     let editingNoteId = null;
     let currentImages = [];
     let selectedImgId = null;
@@ -959,7 +1308,11 @@
           noteFolders: Array.isArray(parsed.noteFolders) ? parsed.noteFolders : [],
           taskFolders: Array.isArray(parsed.taskFolders) ? parsed.taskFolders : [],
           firedReminders: Array.isArray(parsed.firedReminders) ? parsed.firedReminders : [],
-          settings: { ...defaultState.settings, ...(parsed.settings || {}) }
+          settings: (() => {
+            const st = { ...defaultState.settings, ...(parsed.settings || {}) };
+            if (!st.accentV2) { if (st.accent === 'amber') st.accent = 'ocean'; st.accentV2 = true; }
+            return st;
+          })()
         };
       } catch {
         return cloneObj(defaultState);
@@ -985,13 +1338,13 @@
       const tomorrowStr = toDateStr(tmr);
 
       let label = dateStr;
-      if (dateStr === todayStr) label = 'Dnes';
-      else if (dateStr === tomorrowStr) label = 'Zajtra';
+      if (dateStr === todayStr) label = 'Today';
+      else if (dateStr === tomorrowStr) label = 'Tomorrow';
       else {
         const [y, m, d] = dateStr.split('-').map(Number);
-        label = new Date(y, m - 1, d).toLocaleDateString('sk-SK', { day: 'numeric', month: 'short' });
+        label = new Date(y, m - 1, d).toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
       }
-      return timeStr ? `${label} o ${timeStr}` : label;
+      return timeStr ? `${label} at ${timeStr}` : label;
     }
 
     function showToast(msg) {
@@ -1014,7 +1367,7 @@
 
     function applyTheme() {
       document.documentElement.setAttribute('data-theme', state.settings.dark ? 'dark' : 'light');
-      document.documentElement.setAttribute('data-accent', state.settings.accent || 'amber');
+      document.documentElement.setAttribute('data-accent', state.settings.accent || 'ocean');
       document.getElementById('setDarkMode').checked = !!state.settings.dark;
       document.getElementById('setNotifications').checked = !!state.settings.notifications;
       document.getElementById('setStaticNotif').checked = !!state.settings.staticNotification;
@@ -1050,7 +1403,7 @@
     function syncToSW(force = false) {
       const msg = {
         type: 'SYNC_DATA',
-        tasks: state.tasks.map(t => ({ id: t.id, title: t.title, date: t.date || '', time: t.time || '', done: !!t.done })),
+        tasks: deadlineItems().map(t => ({ id: t.id, title: t.title, date: t.date || '', time: t.time || '', done: !!t.done })),
         events: state.events.map(e => ({ id: e.id, type: e.type, title: e.title, date: e.date, time: e.time || '', reminder: e.reminder })),
         fired: state.firedReminders.slice(-400),
         settings: {
@@ -1071,6 +1424,11 @@
     function applyPending(doneIds, fired) {
       let changed = false;
       doneIds.forEach(id => {
+        if (String(id).startsWith('folder-')) {
+          const fid = String(id).slice(7);
+          state.tasks.forEach(t => { if (t.folderId === fid && !t.done) { t.done = true; changed = true; } });
+          return;
+        }
         const t = state.tasks.find(x => x.id === id);
         if (t && !t.done) { t.done = true; changed = true; }
       });
@@ -1106,7 +1464,7 @@
     }
 
     function getUpcomingSummaryData() {
-      return NoteySummary.build({ tasks: state.tasks, events: state.events }, Date.now());
+      return NoteySummary.build({ tasks: deadlineItems(), events: state.events }, Date.now());
     }
 
     function updateStaticSummary() {
@@ -1129,7 +1487,7 @@
       if (!state.settings.notifications) return;
       const now = Date.now();
 
-      state.tasks.forEach(t => {
+      deadlineItems().forEach(t => {
         if (t.done || !t.date || !t.time) return;
         const id = `task-${t.id}-${t.date}-${t.time}`;
         if (state.firedReminders.includes(id)) return;
@@ -1160,15 +1518,84 @@
       if (state.firedReminders.length > 400) { state.firedReminders = state.firedReminders.slice(-400); saveState(); }
     }
 
+    const TAB_ORDER = ['notes', 'tasks', 'calendar'];
+
+    function positionNavIndicator() {
+      const nav = document.querySelector('.bottom-nav');
+      const btn = nav && nav.querySelector('.nav-btn.active');
+      if (!btn) return;
+      nav.style.setProperty('--ix', btn.offsetLeft + 'px');
+      nav.style.setProperty('--iw', btn.offsetWidth + 'px');
+    }
+
+    function staggerIn() {
+      const c = document.querySelector('.view-container');
+      if (!c) return;
+      c.classList.remove('stagger'); void c.offsetWidth; c.classList.add('stagger');
+      clearTimeout(c._stagger);
+      c._stagger = setTimeout(() => c.classList.remove('stagger'), 1200);
+    }
+
+    function popTask(id) {
+      document.querySelectorAll(`#tasksList [data-id="${id}"]`).forEach(el => {
+        el.classList.add('just-toggled');
+        setTimeout(() => el.classList.remove('just-toggled'), 700);
+      });
+    }
+
     function switchTab(tab) {
+      const prev = activeTab;
+      const dir = TAB_ORDER.indexOf(tab) - TAB_ORDER.indexOf(prev);
       activeTab = tab;
       document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-      document.getElementById(`view-${tab}`).classList.add('active');
+      const nextView = document.getElementById(`view-${tab}`);
+      nextView.style.setProperty('--vx', (dir > 0 ? 30 : dir < 0 ? -30 : 0) + 'px');
+      nextView.classList.add('active');
       document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-      document.getElementById('pageTitle').textContent = tab === 'notes' ? 'Notey' : tab === 'tasks' ? 'Tasks' : 'Calendar';
+      const title = document.getElementById('pageTitle');
+      title.textContent = tab === 'notes' ? 'Notey' : tab === 'tasks' ? 'Tasks' : 'Calendar';
+      positionNavIndicator();
+      if (tab !== prev) {
+        staggerIn();
+        try {
+          title.animate(
+            [{ opacity: 0, transform: `translateX(${dir > 0 ? 14 : -14}px)`, filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }],
+            { duration: 480, easing: 'cubic-bezier(.22,1,.36,1)' }
+          );
+          const ind = document.querySelector('.nav-indicator');
+          ind && ind.animate(
+            [{ scale: '1 1' }, { scale: '1.24 0.9', offset: 0.35 }, { scale: '1 1' }],
+            { duration: 560, easing: 'ease-out' }
+          );
+        } catch {}
+      }
       if (tab === 'notes') renderNotes();
       if (tab === 'tasks') renderTasks();
       if (tab === 'calendar') renderCalendar();
+    }
+
+    function initGlassNav() {
+      const nav = document.querySelector('.bottom-nav');
+      if (!nav) return;
+      const ua = navigator.userAgent;
+      const chromium = /Chrome|Chromium|CriOS|EdgA|SamsungBrowser/.test(ua) && !/iPhone|iPad|iPod/.test(ua);
+      if (chromium) document.documentElement.classList.add('lg-refract');
+
+      positionNavIndicator();
+      requestAnimationFrame(() => requestAnimationFrame(() => nav.classList.add('ready')));
+      window.addEventListener('resize', positionNavIndicator);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(positionNavIndicator);
+
+      // press & drag across the bar, like iOS 26
+      const btns = [...nav.querySelectorAll('.nav-btn')];
+      const release = () => nav.classList.remove('pressed');
+      nav.addEventListener('pointerdown', () => nav.classList.add('pressed'));
+      nav.addEventListener('pointermove', (e) => {
+        if (!nav.classList.contains('pressed')) return;
+        const hit = btns.find(b => { const r = b.getBoundingClientRect(); return e.clientX >= r.left && e.clientX < r.right; });
+        if (hit && hit.dataset.tab !== activeTab) switchTab(hit.dataset.tab);
+      });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => nav.addEventListener(t, release));
     }
 
     function renderNoteFoldersBar() {
@@ -1181,11 +1608,9 @@
           return `<button class="chip ${activeNoteFolder === f.id ? 'active' : ''}" data-nf="${f.id}">
             <span class="material-symbols-rounded" style="font-size:15px">folder</span>
             ${escapeHtml(f.name)} (${cnt})
+            ${activeNoteFolder === f.id ? `<span class="material-symbols-rounded" data-del-nf="${f.id}" title="Delete folder" style="font-size:18px;margin:-3px -6px -3px 2px;padding:3px;border-radius:50%;background:rgba(0,0,0,0.18)">delete</span>` : ''}
           </button>`;
         }),
-        ...(activeNoteFolder !== 'all' ? [`<button class="chip" id="btnDelNoteFolder" style="color:var(--danger);border-color:var(--danger)">
-          <span class="material-symbols-rounded" style="font-size:16px">delete</span> Delete folder
-        </button>`] : []),
         `<button class="chip add-folder" id="btnAddNoteFolder">
           <span class="material-symbols-rounded" style="font-size:16px">create_new_folder</span> Folder
         </button>`
@@ -1202,16 +1627,19 @@
       const addBtn = document.getElementById('btnAddNoteFolder');
       if (addBtn) addBtn.addEventListener('click', () => openFolderModal('notes'));
 
-      const delBtn = document.getElementById('btnDelNoteFolder');
-      if (delBtn) delBtn.addEventListener('click', () => {
-        const f = state.noteFolders.find(x => x.id === activeNoteFolder);
-        if (!f) return;
-        if (!confirm(`Delete folder "${f.name}"? Its notes will be kept and moved to "All".`)) return;
-        state.notes.forEach(n => { if (n.folderId === f.id) n.folderId = ''; });
-        state.noteFolders = state.noteFolders.filter(x => x.id !== f.id);
-        activeNoteFolder = 'all';
-        saveState(); renderNotes();
-        showToast('Folder deleted');
+      bar.querySelectorAll('[data-del-nf]').forEach(icon => {
+        icon.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const f = state.noteFolders.find(x => x.id === icon.dataset.delNf);
+          if (!f) return;
+          const ok = await askConfirm('Delete folder?', `"${f.name}" will be removed. Its notes are kept and move to "All".`);
+          if (!ok) return;
+          state.notes.forEach(n => { if (n.folderId === f.id) n.folderId = ''; });
+          state.noteFolders = state.noteFolders.filter(x => x.id !== f.id);
+          activeNoteFolder = 'all';
+          saveState(); renderNotes();
+          showToast('Folder deleted');
+        });
       });
     }
 
@@ -1231,7 +1659,7 @@
 
       grid.innerHTML = list.map(n => {
         const plain = String(n.html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-        const dt = new Date(n.updatedAt || Date.now()).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        const dt = new Date(n.updatedAt || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
         const folder = state.noteFolders.find(f => f.id === n.folderId);
         return `
           <div class="note-card" data-id="${n.id}">
@@ -1239,13 +1667,14 @@
             <div class="note-card-preview">${escapeHtml(plain || 'Empty note')}</div>
             <div class="note-card-footer">
               <div class="note-card-date">${dt}</div>
+              ${n.type === 'board' ? '<button class="icon-btn" data-del title="Delete whiteboard" style="width:30px;height:30px"><span class="material-symbols-rounded" style="font-size:18px;color:var(--danger)">delete</span></button>' : ''}
               ${folder && activeNoteFolder === 'all' ? `<span class="note-folder-tag">${escapeHtml(folder.name)}</span>` : ''}
             </div>
           </div>`;
       }).join('');
 
       grid.querySelectorAll('.note-card').forEach(card => {
-        card.addEventListener('click', () => openNoteEditor(card.dataset.id));
+        card.addEventListener('click', (e) => e.target.closest('[data-del]') ? NoteyBoard.remove(card.dataset.id) : openNoteEditor(card.dataset.id));
       });
     }
 
@@ -1270,6 +1699,25 @@
         </div>`;
     }
 
+    function folderDeadlineHtml(folder, allDone) {
+      if (!folder.date) return '';
+      const target = new Date(`${folder.date}T${folder.time || '23:59'}`).getTime();
+      if (isNaN(target)) return '';
+      const now = Date.now();
+      const cls = allDone ? 'done' : target < now ? 'overdue' : (target - now < 24 * 3600 * 1000 ? 'soon' : '');
+      const label = NoteySummary.when(folder.date, folder.time || '', now);
+      return `<div class="task-folder-deadline ${cls}"><span class="material-symbols-rounded" style="font-size:14px">${cls === 'overdue' ? 'warning' : 'schedule'}</span>${escapeHtml(label)}</div>`;
+    }
+
+    // Folder deadlines behave like tasks for reminders, the summary and the notification.
+    function deadlineItems() {
+      const folderItems = state.taskFolders.filter(f => f.date).map(f => {
+        const ts = state.tasks.filter(t => t.folderId === f.id);
+        return { id: 'folder-' + f.id, title: '📁 ' + f.name, date: f.date, time: f.time || '', done: ts.length > 0 && ts.every(t => t.done), priority: 'medium', folderId: '' };
+      });
+      return [...state.tasks, ...folderItems];
+    }
+
     function renderTasks() {
       const listEl = document.getElementById('tasksList');
       const filtered = state.tasks.filter(t => {
@@ -1285,6 +1733,7 @@
       }
 
       const parts = [];
+      const folderHtml = {};
 
       state.taskFolders.forEach(folder => {
         const folderTasks = filtered.filter(t => t.folderId === folder.id);
@@ -1293,16 +1742,22 @@
         const allDone = allFolderTasks.length > 0 && doneCount === allFolderTasks.length;
         const partial = doneCount > 0 && doneCount < allFolderTasks.length;
 
-        parts.push(`
+        folderHtml[folder.id] = (`
           <div class="task-folder-block ${folder.collapsed ? 'collapsed' : ''}" data-tf="${folder.id}">
             <div class="task-folder-header" data-toggle-collapse="${folder.id}">
               <button class="task-folder-box ${allDone ? 'all-done' : partial ? 'partial' : ''}" data-toggle-folder="${folder.id}" title="Toggle all tasks">
                 ${allDone ? '<span class="material-symbols-rounded" style="font-size:16px">check</span>' : ''}
               </button>
-              <div class="task-folder-title">
-                <span>${escapeHtml(folder.name)}</span>
-                <span class="task-folder-count">${doneCount}/${allFolderTasks.length}</span>
+              <div class="task-folder-titlewrap">
+                <div class="task-folder-title">
+                  <span>${escapeHtml(folder.name)}</span>
+                  <span class="task-folder-count">${doneCount}/${allFolderTasks.length}</span>
+                </div>
+                ${folderDeadlineHtml(folder, allDone)}
               </div>
+              <button class="icon-btn" data-edit-tf="${folder.id}" style="width:30px;height:30px" title="Rename / set deadline">
+                <span class="material-symbols-rounded" style="font-size:18px;color:var(--text-muted)">edit</span>
+              </button>
               <button class="icon-btn" data-add-tf="${folder.id}" style="width:30px;height:30px" title="Add task to this folder">
                 <span class="material-symbols-rounded" style="font-size:20px;color:var(--text-muted)">add</span>
               </button>
@@ -1322,8 +1777,27 @@
         `);
       });
 
-      const ungrouped = filtered.filter(t => !t.folderId || !state.taskFolders.some(f => f.id === t.folderId));
-      parts.push(`<div id="ungroupedZone">${ungrouped.map(t => renderSingleTaskHtml(t, false)).join('')}</div>`);
+      // Folders and loose tasks share one list; a folder sits right before the task it is anchored to.
+      const allUngrouped = state.tasks.filter(t => !t.folderId || !state.taskFolders.some(f => f.id === t.folderId));
+      const visibleSet = new Set(filtered.map(t => t.id));
+      const buckets = {};
+      let prevPos = 0;
+      state.taskFolders.forEach(f => {
+        let pos = 0;
+        if (f.before === 'END') pos = allUngrouped.length;
+        else if (f.before) {
+          const i = allUngrouped.findIndex(t => t.id === f.before);
+          pos = i >= 0 ? i : Math.min(f.slot || 0, allUngrouped.length);
+        }
+        pos = Math.max(pos, prevPos); prevPos = pos;
+        (buckets[pos] = buckets[pos] || []).push(folderHtml[f.id]);
+      });
+      allUngrouped.forEach((t, i) => {
+        if (buckets[i]) parts.push(...buckets[i]);
+        if (visibleSet.has(t.id)) parts.push(renderSingleTaskHtml(t, false));
+      });
+      if (buckets[allUngrouped.length]) parts.push(...buckets[allUngrouped.length]);
+      parts.push('<div id="ungroupedZone"></div>');
 
       listEl.innerHTML = parts.join('');
 
@@ -1331,7 +1805,7 @@
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
           const task = state.tasks.find(x => x.id === btn.dataset.toggle);
-          if (task) { task.done = !task.done; saveState(); renderTasks(); updateStaticSummary(); }
+          if (task) { task.done = !task.done; saveState(); renderTasks(); popTask(task.id); updateStaticSummary(); }
         });
       });
 
@@ -1355,6 +1829,10 @@
         });
       });
 
+      listEl.querySelectorAll('[data-edit-tf]').forEach(btn => {
+        btn.addEventListener('click', (e) => { e.stopPropagation(); openFolderModal('tasks', btn.dataset.editTf); });
+      });
+
       listEl.querySelectorAll('[data-add-tf]').forEach(btn => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -1363,9 +1841,13 @@
       });
 
       listEl.querySelectorAll('[data-del-tf]').forEach(btn => {
-        btn.addEventListener('click', (e) => {
+        btn.addEventListener('click', async (e) => {
           e.stopPropagation();
           const fid = btn.dataset.delTf;
+          const folder = state.taskFolders.find(f => f.id === fid);
+          if (!folder) return;
+          const ok = await askConfirm('Delete folder?', `"${folder.name}" will be removed. Its tasks are kept and move out of the folder.`);
+          if (!ok) return;
           state.taskFolders = state.taskFolders.filter(f => f.id !== fid);
           state.tasks.forEach(t => { if (t.folderId === fid) t.folderId = ''; });
           saveState(); renderTasks();
@@ -1384,11 +1866,49 @@
       });
     }
 
+    function askConfirm(title, text, okLabel = 'Delete') {
+      return new Promise(resolve => {
+        const m = document.getElementById('confirmModal');
+        const yes = document.getElementById('confirmYes');
+        const no = document.getElementById('confirmNo');
+        document.getElementById('confirmTitle').textContent = title;
+        document.getElementById('confirmText').textContent = text;
+        yes.textContent = okLabel;
+        const done = (v) => {
+          m.classList.remove('open');
+          yes.onclick = no.onclick = m.onclick = null;
+          resolve(v);
+        };
+        yes.onclick = () => done(true);
+        no.onclick = () => done(false);
+        m.onclick = (e) => { if (e.target === m) done(false); };
+        m.classList.add('open');
+      });
+    }
+
     function openTaskModal(folderId = '') {
       populateTaskFolderSelect();
       document.getElementById('taskFolderInput').value = folderId || '';
       document.getElementById('taskDateInput').value = toDateStr(new Date());
       document.getElementById('taskModal').classList.add('open');
+    }
+
+    // seq = top-level order as shown on screen: [{type:'folder'|'task', id}]. Saves folder order + anchors.
+    function applySequence(seq) {
+      const byId = new Map(state.taskFolders.map(f => [f.id, f]));
+      const allUngrouped = state.tasks.filter(t => !t.folderId || !byId.has(t.folderId));
+      const ordered = [];
+      seq.forEach((item, i) => {
+        if (item.type !== 'folder') return;
+        const f = byId.get(item.id);
+        if (!f) return;
+        const next = seq.slice(i + 1).find(x => x.type === 'task');
+        f.before = next ? next.id : 'END';
+        const idx = next ? allUngrouped.findIndex(t => t.id === next.id) : -1;
+        f.slot = idx >= 0 ? idx : allUngrouped.length;
+        ordered.push(f);
+      });
+      if (ordered.length === state.taskFolders.length) state.taskFolders = ordered;
     }
 
     let justDragged = false;
@@ -1397,6 +1917,21 @@
       const scroller = document.querySelector('.view-container');
       const HOLD_MS = 1000, SLOP = 10;
       const ITEM_SEL = '.task-item[data-id], .task-tree-item[data-id]';
+      const FOLDER_HEAD_SEL = '.task-folder-header';
+      const topLevelEls = () => [...listEl.children].filter(c => c.matches('.task-folder-block, .task-item[data-id]'));
+      const elToSeq = (c) => c.classList.contains('task-folder-block') ? { type: 'folder', id: c.dataset.tf } : { type: 'task', id: c.dataset.id };
+      function resequenceTask(refId, after) {
+        if (taskFilter !== 'all') return;
+        const seq = topLevelEls().filter(c => c !== drag.el).map(elToSeq);
+        let at = seq.length;
+        if (refId) {
+          at = seq.findIndex(x => x.type === 'task' && x.id === refId);
+          if (at < 0) return;
+          if (after) at++;
+        }
+        seq.splice(at, 0, { type: 'task', id: drag.id });
+        applySequence(seq);
+      }
       let timer = null, srcEl = null, startPt = null, lastPt = { x: 0, y: 0 }, drag = null, raf = null;
 
       const getPt = (e) => {
@@ -1428,7 +1963,8 @@
         document.body.appendChild(ghost);
         el.classList.add('drag-source');
         listEl.classList.add('dragging');
-        drag = { id: el.dataset.id, el, ghost, offX: p.x - r.left, offY: p.y - r.top, target: null };
+        const isFolder = el.classList.contains('task-folder-block');
+        drag = { kind: isFolder ? 'folder' : 'task', id: isFolder ? el.dataset.tf : el.dataset.id, el, ghost, offX: p.x - r.left, offY: p.y - r.top, target: null };
         if (navigator.vibrate) navigator.vibrate(35);
         lastPt = p;
         loop();
@@ -1442,6 +1978,26 @@
         drag.target = null;
         const under = document.elementFromPoint(p.x, p.y);
         if (!under) return;
+        if (drag.kind === 'folder') {
+          const els = topLevelEls().filter(c => c !== drag.el);
+          if (!els.length) return;
+          let el = under.closest('.task-folder-block, .task-item[data-id]');
+          if (!el || !els.includes(el)) {
+            el = null;
+            let best = 1e9;
+            els.forEach(c => {
+              const r = c.getBoundingClientRect();
+              const d = Math.abs(p.y - (r.top + r.height / 2));
+              if (d < best) { best = d; el = c; }
+            });
+          }
+          if (!el) return;
+          const r = el.getBoundingClientRect();
+          const after = p.y > r.top + r.height / 2;
+          drag.target = { kind: 'folder-pos', type: el.classList.contains('task-folder-block') ? 'folder' : 'task', id: el.dataset.tf || el.dataset.id, after };
+          el.classList.add(after ? 'drop-after' : 'drop-before');
+          return;
+        }
         const taskEl = under.closest(ITEM_SEL);
         if (taskEl) {
           if (taskEl === drag.el) return;
@@ -1477,6 +2033,14 @@
       }
 
       function commit(t) {
+        if (drag.kind === 'folder') {
+          const seq = topLevelEls().filter(c => c !== drag.el).map(elToSeq);
+          const at = seq.findIndex(x => x.type === t.type && x.id === t.id);
+          if (at < 0) return false;
+          seq.splice(t.after ? at + 1 : at, 0, { type: 'folder', id: drag.id });
+          applySequence(seq);
+          return true;
+        }
         const idx = state.tasks.findIndex(x => x.id === drag.id);
         if (idx < 0) return false;
         const [task] = state.tasks.splice(idx, 1);
@@ -1486,6 +2050,7 @@
           task.folderId = state.taskFolders.some(f => f.id === ref.folderId) ? ref.folderId : '';
           const ri = state.tasks.indexOf(ref);
           state.tasks.splice(t.after ? ri + 1 : ri, 0, task);
+          if (!task.folderId) resequenceTask(t.id, t.after);
         } else if (t.kind === 'folder') {
           task.folderId = t.id;
           let last = -1;
@@ -1494,6 +2059,7 @@
         } else {
           task.folderId = '';
           state.tasks.push(task);
+          resequenceTask(null);
         }
         return true;
       }
@@ -1512,13 +2078,13 @@
         if (!cancelled && d.target) changed = commit(d.target);
         drag = null;
         saveState(); renderTasks(); updateStaticSummary();
-        if (changed) showToast('Task moved');
+        if (changed) showToast(d.kind === 'folder' ? 'Folder moved' : 'Task moved');
       }
 
       function onStart(e) {
         if (drag) return;
         if (e.type === 'mousedown' && e.button !== 0) return;
-        const el = e.target.closest(ITEM_SEL);
+        const el = e.target.closest(ITEM_SEL) || (e.target.closest(FOLDER_HEAD_SEL) && e.target.closest('.task-folder-block'));
         if (!el || e.target.closest('button')) return;
         cancelHold();
         const p = getPt(e);
@@ -1553,17 +2119,23 @@
       document.addEventListener('touchcancel', onEnd);
       document.addEventListener('mouseup', onEnd);
       listEl.addEventListener('contextmenu', (e) => {
-        if (e.target.closest(ITEM_SEL)) e.preventDefault();
+        if (e.target.closest(ITEM_SEL) || e.target.closest(FOLDER_HEAD_SEL)) e.preventDefault();
       });
       listEl.addEventListener('click', (e) => {
         if (justDragged) { e.stopPropagation(); e.preventDefault(); }
       }, true);
     }
 
-    function openFolderModal(target) {
+    function openFolderModal(target, folderId = null) {
       folderModalTarget = target;
-      document.getElementById('folderModalTitle').textContent = target === 'notes' ? 'New Note Folder' : 'New Task Folder';
-      document.getElementById('folderNameInput').value = '';
+      editingTaskFolderId = target === 'tasks' ? folderId : null;
+      const f = editingTaskFolderId ? state.taskFolders.find(x => x.id === editingTaskFolderId) : null;
+      document.getElementById('folderModalTitle').textContent = target === 'notes' ? 'New Note Folder' : (f ? 'Edit Task Folder' : 'New Task Folder');
+      document.getElementById('btnSaveFolder').textContent = f ? 'Save Folder' : 'Create Folder';
+      document.getElementById('folderDeadlineFields').style.display = target === 'tasks' ? 'block' : 'none';
+      document.getElementById('folderDateInput').value = f ? (f.date || '') : '';
+      document.getElementById('folderTimeInput').value = f ? (f.time || '') : '';
+      document.getElementById('folderNameInput').value = f ? f.name : '';
       document.getElementById('folderModal').classList.add('open');
       setTimeout(() => document.getElementById('folderNameInput').focus(), 100);
     }
@@ -1591,7 +2163,7 @@
     function renderCalendar() {
       const y = calDate.getFullYear();
       const m = calDate.getMonth();
-      document.getElementById('calMonthLabel').textContent = calDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+      document.getElementById('calMonthLabel').textContent = calDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
       const firstDay = new Date(y, m, 1).getDay();
       const daysInMonth = new Date(y, m + 1, 0).getDate();
       const todayStr = toDateStr(new Date());
@@ -1603,7 +2175,7 @@
       for (let d = 1; d <= daysInMonth; d++) {
         const ds = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
         const hasEvent = state.events.some(e => e.date === ds);
-        const hasTask = state.tasks.some(t => t.date === ds);
+        const hasTask = state.tasks.some(t => t.date === ds) || state.taskFolders.some(f => f.date === ds);
         html += `
           <button class="cal-day ${ds === todayStr ? 'today' : ''} ${ds === selectedDateStr ? 'selected' : ''}" data-ds="${ds}">
             <span>${d}</span>
@@ -1623,9 +2195,10 @@
       document.getElementById('agendaDateLabel').textContent = selectedDateStr;
       const evs = state.events.filter(e => e.date === selectedDateStr);
       const tks = state.tasks.filter(t => t.date === selectedDateStr);
+      const fls = state.taskFolders.filter(f => f.date === selectedDateStr);
       const agenda = document.getElementById('agendaList');
 
-      if (!evs.length && !tks.length) {
+      if (!evs.length && !tks.length && !fls.length) {
         agenda.innerHTML = `<div class="empty-state" style="padding:24px 0">Nothing scheduled for this day.</div>`;
         return;
       }
@@ -1642,6 +2215,13 @@
             <button class="icon-btn" data-del-ev="${e.id}" style="width:32px;height:32px"><span class="material-symbols-rounded" style="font-size:18px;color:var(--text-muted)">delete</span></button>
           </div>`;
         }),
+        ...fls.map(f => `
+          <div class="agenda-item">
+            <div>
+              <strong>📁 ${escapeHtml(f.name)}</strong>
+              <div style="font-size:12px;color:var(--text-muted)">Folder deadline${f.time ? ' • ' + f.time : ''}</div>
+            </div>
+          </div>`),
         ...tks.map(t => `
           <div class="agenda-item">
             <div>
@@ -1681,8 +2261,9 @@
     }
 
     function openNoteEditor(id = null) {
-      editingNoteId = id;
       const existing = state.notes.find(n => n.id === id);
+      if (existing && existing.type === 'board') { NoteyBoard.open(id); return; }
+      editingNoteId = id;
       document.getElementById('noteTitleInput').value = existing ? existing.title : '';
       document.getElementById('noteBody').innerHTML = existing ? existing.html : '';
       const defaultFolder = existing ? (existing.folderId || '') : (activeNoteFolder !== 'all' ? activeNoteFolder : '');
@@ -1695,6 +2276,7 @@
       document.getElementById('textTray').classList.remove('open');
       document.getElementById('imgControls').classList.remove('open');
       document.getElementById('noteEditor').classList.add('open');
+      renderFreeImages();
       updateKeyboardOffset();
     }
 
@@ -1733,13 +2315,66 @@
     function updateNoteMeta() {
       const text = document.getElementById('noteBody').innerText || '';
       const chars = text.replace(/\u200B/g, '').length;
-      const nowStr = new Date().toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const nowStr = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
       document.getElementById('noteMeta').textContent = `${nowStr} | ${chars} characters`;
+    }
+
+    const imgMode = (img) => (img.mode === 'side' || img.avoid ? 'side' : 'free');
+
+    function syncWrapButton() {
+      const btn = document.getElementById('imgWrap');
+      const img = currentImages.find(i => i.id === selectedImgId);
+      if (btn) btn.classList.toggle('active', !!(img && imgMode(img) === 'side'));
+    }
+
+    // notes saved with the removed "both sides" mode: drop its invisible spots and treat the image as free
+    function stripLegacySlots() {
+      document.querySelectorAll('#noteBody .img-slot').forEach(el => el.remove());
+      currentImages.forEach(i => { if (i.mode === 'inline') { i.mode = 'free'; i.avoid = false; } });
+    }
+
+    // "Text stays beside the image": invisible floats in front of the text push it out of the image's way.
+    function updateWrapFloats() {
+      const layer = document.getElementById('wrapLayer');
+      const canvas = document.getElementById('noteCanvas');
+      if (!layer || !canvas) return;
+      layer.innerHTML = '';
+      const W = canvas.clientWidth;
+      if (!W) return;
+      const GAP = 12, GAP_B = 8;
+      const boxes = [];
+      canvas.querySelectorAll('.free-img-wrap').forEach(w => {
+        const img = w._img;
+        if (!img || imgMode(img) !== 'side' || !w.offsetHeight) return;
+        const left = (img.x + w.offsetWidth / 2) < W / 2;
+        boxes.push({
+          side: left ? 'left' : 'right',
+          top: img.y,
+          bottom: img.y + w.offsetHeight + GAP_B,
+          width: Math.min(W, left ? img.x + w.offsetWidth + GAP : (W - img.x) + GAP)
+        });
+      });
+      const merged = [];
+      ['left', 'right'].forEach(side => {
+        const list = boxes.filter(b => b.side === side).sort((x, y) => x.top - y.top);
+        list.forEach(b => {
+          const last = merged.filter(m => m.side === side).pop();
+          if (last && b.top <= last.bottom) { last.bottom = Math.max(last.bottom, b.bottom); last.width = Math.max(last.width, b.width); }
+          else merged.push({ ...b });
+        });
+      });
+      merged.sort((x, y) => x.top - y.top).forEach(m => {
+        const f = document.createElement('div');
+        f.className = 'wrap-float';
+        f.style.cssText = `float:${m.side};width:${m.width}px;height:${m.bottom - m.top}px;margin-top:${m.top}px;`;
+        layer.appendChild(f);
+      });
     }
 
     function renderFreeImages() {
       const canvas = document.getElementById('noteCanvas');
       canvas.querySelectorAll('.free-img-wrap').forEach(el => el.remove());
+      stripLegacySlots();
 
       currentImages.forEach(imgData => {
         const wrap = document.createElement('div');
@@ -1748,9 +2383,32 @@
         wrap.style.top = imgData.y + 'px';
         wrap.style.width = imgData.w + 'px';
         wrap.style.zIndex = imgData.z || 5;
-        wrap.innerHTML = `<img src="${imgData.src}" alt="" />`;
+        wrap.innerHTML = `<img src="${imgData.src}" alt="" /><span class="img-handle" title="Drag to resize"></span>`;
+        wrap._img = imgData;
 
-        let startX, startY, origX, origY, dragging = false;
+        const scroller = document.getElementById('editorScroll');
+        let startX, startY, origX, origY, startScroll = 0, lastX = 0, lastY = 0, dragging = false, raf = null, frozenH = null;
+        const apply = () => {
+          imgData.x = origX + (lastX - startX);
+          imgData.y = origY + (lastY - startY) + (scroller.scrollTop - startScroll);
+          clampImage(imgData, wrap, frozenH);
+          updateWrapFloats();
+        };
+        // scroll the note while dragging near its top / bottom edge (long notes)
+        const loop = () => {
+          if (!dragging) return;
+          const r = scroller.getBoundingClientRect();
+          let dy = 0;
+          if (lastY > r.bottom - 56) dy = Math.min(16, (lastY - (r.bottom - 56)) / 4 + 2);
+          else if (lastY < r.top + 56) dy = -Math.min(16, ((r.top + 56) - lastY) / 4 + 2);
+          if (dy) { scroller.scrollTop += dy; apply(); }
+          raf = requestAnimationFrame(loop);
+        };
+        const stop = () => {
+          if (!dragging) return;
+          dragging = false; frozenH = null; cancelAnimationFrame(raf);
+          fitCanvasToImages(); updateWrapFloats();
+        };
         wrap.addEventListener('pointerdown', (e) => {
           e.stopPropagation();
           selectedImgId = imgData.id;
@@ -1758,22 +2416,96 @@
           wrap.classList.add('selected');
           document.getElementById('imgControls').classList.add('open');
           document.getElementById('imgSizeRange').value = imgData.w;
+          syncWrapButton();
           dragging = true;
-          startX = e.clientX; startY = e.clientY;
-          origX = imgData.x; origY = imgData.y;
+          // the bottom limit is frozen for the drag so wrapped text can't make the page grow under your finger
+          frozenH = canvas.clientHeight;
+          startX = lastX = e.clientX; startY = lastY = e.clientY;
+          origX = imgData.x; origY = imgData.y; startScroll = scroller.scrollTop;
           wrap.setPointerCapture(e.pointerId);
+          cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
         });
         wrap.addEventListener('pointermove', (e) => {
           if (!dragging) return;
-          imgData.x = Math.max(0, origX + (e.clientX - startX));
-          imgData.y = Math.max(0, origY + (e.clientY - startY));
+          lastX = e.clientX; lastY = e.clientY;
+          apply();
+        });
+        wrap.addEventListener('pointerup', stop);
+        wrap.addEventListener('pointercancel', stop);
+
+        // ---- corner dot: drag to scale (bottom-left corner stays put) ----
+        const handle = wrap.querySelector('.img-handle');
+        let hd = null;
+        handle.addEventListener('pointerdown', (e) => {
+          e.stopPropagation(); e.preventDefault();
+          hd = { sx: e.clientX, sy: e.clientY, w: wrap.offsetWidth, h: wrap.offsetHeight, x: imgData.x, bottom: imgData.y + wrap.offsetHeight };
+          wrap.classList.add('scaling');
+          handle.setPointerCapture(e.pointerId);
+        });
+        handle.addEventListener('pointermove', (e) => {
+          if (!hd) return;
+          const W = canvas.clientWidth;
+          const ratio = hd.h / hd.w;
+          const dx = e.clientX - hd.sx, dy = e.clientY - hd.sy;
+          let nw = hd.w + (dx + (-dy) / ratio) / 2;
+          nw = Math.min(nw, W - hd.x, hd.bottom / ratio);
+          nw = Math.max(40, nw);
+          imgData.w = Math.round(nw);
+          wrap.style.width = imgData.w + 'px';
+          imgData.x = hd.x;
+          imgData.y = Math.max(0, hd.bottom - wrap.offsetHeight);
           wrap.style.left = imgData.x + 'px';
           wrap.style.top = imgData.y + 'px';
+          document.getElementById('imgSizeRange').value = imgData.w;
+          updateWrapFloats();
         });
-        wrap.addEventListener('pointerup', () => { dragging = false; });
+        const endScale = () => {
+          if (!hd) return;
+          hd = null; wrap.classList.remove('scaling');
+          fitCanvasToImages(); clampImage(imgData, wrap); updateWrapFloats();
+        };
+        handle.addEventListener('pointerup', endScale);
+        handle.addEventListener('pointercancel', endScale);
+
+        const im = wrap.querySelector('img');
+        im.addEventListener('load', () => { fitCanvasToImages(); clampImage(imgData, wrap); updateWrapFloats(); });
 
         canvas.appendChild(wrap);
+        fitCanvasToImages();
+        clampImage(imgData, wrap);
       });
+      updateWrapFloats();
+      syncWrapButton();
+    }
+
+    // Keep every image fully inside the note: left, right and bottom edges all stop at the border.
+    function clampImage(imgData, wrap, frozenH = null) {
+      const canvas = document.getElementById('noteCanvas');
+      if (!canvas || !wrap) return;
+      // editor hidden (or image not measured yet): never touch the saved position
+      if (!canvas.clientWidth || !wrap.offsetWidth || !wrap.offsetHeight) return;
+      const H = frozenH || canvas.clientHeight;
+      const padB = imgMode(imgData) === 'side' ? 8 : 0;
+      const maxX = Math.max(0, canvas.clientWidth - wrap.offsetWidth);
+      const maxY = Math.max(0, H - wrap.offsetHeight - padB);
+      imgData.x = Math.min(Math.max(0, imgData.x), maxX);
+      imgData.y = Math.min(Math.max(0, imgData.y), maxY);
+      wrap.style.left = imgData.x + 'px';
+      wrap.style.top = imgData.y + 'px';
+    }
+
+    // Canvas never shrinks below the lowest image, so images are never pushed or cut off.
+    function fitCanvasToImages() {
+      const canvas = document.getElementById('noteCanvas');
+      if (!canvas) return;
+      if (!canvas.clientWidth) return;
+      let need = 0;
+      canvas.querySelectorAll('.free-img-wrap').forEach(w => { need = Math.max(need, w.offsetTop + w.offsetHeight); });
+      canvas.style.minHeight = need ? need + 'px' : '';
+    }
+
+    function clampAllImages() {
+      document.querySelectorAll('.free-img-wrap').forEach(w => { if (w._img) clampImage(w._img, w); });
     }
 
     function insertCheckRow(text = '') {
@@ -1885,10 +2617,12 @@
         btn.addEventListener('click', () => switchTab(btn.dataset.tab));
       });
 
+      try { initGlassNav(); staggerIn(); } catch (e) { console.error(e); }
+
       initTaskDrag();
 
       document.getElementById('fabAdd').addEventListener('click', () => {
-        if (activeTab === 'notes') openNoteEditor(null);
+        if (activeTab === 'notes') NoteyBoard.choose();
         else if (activeTab === 'tasks') {
           openTaskModal('');
         } else {
@@ -1901,6 +2635,10 @@
       document.getElementById('noteSearch').addEventListener('input', renderNotes);
 
       document.getElementById('btnAddTaskFolder').addEventListener('click', () => openFolderModal('tasks'));
+      document.getElementById('btnClearFolderDeadline').addEventListener('click', () => {
+        document.getElementById('folderDateInput').value = '';
+        document.getElementById('folderTimeInput').value = '';
+      });
 
       document.getElementById('btnSaveFolder').addEventListener('click', () => {
         const name = document.getElementById('folderNameInput').value.trim();
@@ -1911,9 +2649,16 @@
           activeNoteFolder = id;
           saveState(); renderNotes();
         } else {
-          const id = 'tf' + Date.now();
-          state.taskFolders.push({ id, name, collapsed: false });
-          saveState(); renderTasks();
+          const date = document.getElementById('folderDateInput').value || '';
+          const time = date ? (document.getElementById('folderTimeInput').value || '') : '';
+          if (editingTaskFolderId) {
+            const f = state.taskFolders.find(x => x.id === editingTaskFolderId);
+            if (f) { f.name = name; f.date = date; f.time = time; }
+          } else {
+            state.taskFolders.push({ id: 'tf' + Date.now(), name, collapsed: false, date, time });
+          }
+          editingTaskFolderId = null;
+          saveState(); renderTasks(); updateStaticSummary();
         }
         document.getElementById('folderModal').classList.remove('open');
       });
@@ -2037,6 +2782,15 @@
         document.querySelectorAll('.free-img-wrap').forEach(el => el.classList.remove('selected'));
       });
 
+      // tapping the empty page below the text puts the cursor back in the note
+      document.getElementById('noteCanvas').addEventListener('click', (e) => {
+        if (e.target.id !== 'noteCanvas') return;
+        document.getElementById('imgControls').classList.remove('open');
+        selectedImgId = null;
+        document.querySelectorAll('.free-img-wrap').forEach(el => el.classList.remove('selected'));
+        placeCaretAtEnd(document.getElementById('noteBody'));
+      });
+
       noteBody.addEventListener('beforeinput', (e) => {
         if (hlActive && e.inputType === 'insertText' && e.data) {
           e.preventDefault();
@@ -2104,9 +2858,19 @@
         e.target.value = '';
       });
 
+      window.addEventListener('resize', () => { fitCanvasToImages(); clampAllImages(); updateWrapFloats(); });
       document.getElementById('imgSizeRange').addEventListener('input', (e) => {
         const img = currentImages.find(i => i.id === selectedImgId);
         if (img) { img.w = Number(e.target.value); renderFreeImages(); }
+      });
+      document.getElementById('imgWrap').addEventListener('click', () => {
+        const img = currentImages.find(i => i.id === selectedImgId);
+        if (!img) return;
+        const side = imgMode(img) !== 'side';
+        img.mode = side ? 'side' : 'free';
+        img.avoid = side;
+        renderFreeImages();
+        showToast(side ? 'Text now stays beside this image' : 'Text can go under this image');
       });
       document.getElementById('imgFront').addEventListener('click', () => {
         const img = currentImages.find(i => i.id === selectedImgId);
@@ -2220,5 +2984,6 @@
       });
     });
   </script>
+  <script src="./whiteboard.js"></script>
 </body>
 </html>

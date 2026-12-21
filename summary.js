@@ -1,13 +1,13 @@
 /* Shared by index.html and sw.js so the in-app pill and the phone notification always agree. */
 (function (root) {
   const EVENT_TYPES = {
-    event: { label: 'Udalosť', icon: '📅' },
-    birthday: { label: 'Narodeniny', icon: '🎂' },
-    nameday: { label: 'Meniny', icon: '🎉' },
-    holiday: { label: 'Sviatok', icon: '🎄' },
-    meeting: { label: 'Stretnutie', icon: '🤝' },
-    anniversary: { label: 'Výročie', icon: '💍' },
-    other: { label: 'Iné', icon: '📌' }
+    event: { label: 'Event', icon: '📅' },
+    birthday: { label: 'Birthday', icon: '🎂' },
+    nameday: { label: 'Name Day', icon: '🎉' },
+    holiday: { label: 'Holiday', icon: '🎄' },
+    meeting: { label: 'Meeting', icon: '🤝' },
+    anniversary: { label: 'Anniversary', icon: '💍' },
+    other: { label: 'Other', icon: '📌' }
   };
 
   const pad = (n) => String(n).padStart(2, '0');
@@ -18,17 +18,17 @@
     const tmr = new Date(now); tmr.setDate(tmr.getDate() + 1);
     const yst = new Date(now); yst.setDate(yst.getDate() - 1);
     let label;
-    if (dateStr === dStr(now)) label = 'Dnes';
-    else if (dateStr === dStr(tmr)) label = 'Zajtra';
-    else if (dateStr === dStr(yst)) label = 'Včera';
+    if (dateStr === dStr(now)) label = 'Today';
+    else if (dateStr === dStr(tmr)) label = 'Tomorrow';
+    else if (dateStr === dStr(yst)) label = 'Yesterday';
     else {
       const [y, m, d] = dateStr.split('-').map(Number);
-      label = new Date(y, m - 1, d).toLocaleDateString('sk-SK', { day: 'numeric', month: 'short' });
+      label = new Date(y, m - 1, d).toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
     }
-    return timeStr ? `${label} o ${timeStr}` : label;
+    return timeStr ? `${label} at ${timeStr}` : label;
   }
 
-  const plural = (n) => (n === 1 ? 'úloha' : n >= 2 && n <= 4 ? 'úlohy' : 'úloh');
+  const plural = (n) => (n === 1 ? 'task' : 'tasks');
   const clip = (s, n = 42) => { s = String(s || '').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
   function build(data, nowMs) {
@@ -70,9 +70,9 @@
     });
 
     const count = tasks.length;
-    let title = count > 0 ? `Notey • ${count} ${plural(count)}` : 'Notey • Všetko hotové';
-    if (overdue) title += ` • ${overdue} po termíne`;
-    const body = lines.length ? lines.join('\n') : 'Žiadne nadchádzajúce úlohy ani udalosti.';
+    let title = count > 0 ? `Notey • ${count} ${plural(count)}` : 'Notey • All done';
+    if (overdue) title += ` • ${overdue} overdue`;
+    const body = lines.length ? lines.join('\n') : 'No upcoming tasks or events.';
     return { title, body, firstTaskId, key: `${title}\n${body}\n${firstTaskId}` };
   }
 

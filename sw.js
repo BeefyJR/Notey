@@ -1,11 +1,11 @@
 importScripts('./summary.js');
 
-const CACHE_NAME = 'notey-cache-v7';
+const CACHE_NAME = 'notey-cache-v19';
 const DATA_CACHE = 'notey-data';          // never wiped on update: holds the notification snapshot
 const DATA_KEY = './__notey_data.json';
 const STATIC_TAG = 'notey-static-summary';
 const LATE_WINDOW = 12 * 3600 * 1000;     // still fire a reminder up to 12 h after it was due
-const ASSETS = ['./', './index.html', './manifest.json', './summary.js', './icon-192.png', './icon-512.png', './icon-badge.png'];
+const ASSETS = ['./', './index.html', './manifest.json', './summary.js', './whiteboard.js', './icon-192.png', './icon-512.png', './icon-badge.png'];
 
 /* ---------- install / update ---------- */
 self.addEventListener('install', (event) => {
@@ -89,8 +89,8 @@ async function showStatic(d, force) {
   d.lastStaticAt = Date.now();
   await writeData(d);
   const actions = s.firstTaskId
-    ? [{ action: 'done', title: 'Hotovo ✓' }, { action: 'open', title: 'Otvoriť' }]
-    : [{ action: 'open', title: 'Otvoriť' }];
+    ? [{ action: 'done', title: 'Done ✓' }, { action: 'open', title: 'Open' }]
+    : [{ action: 'open', title: 'Open' }];
   await self.registration.showNotification(s.title, {
     body: s.body,
     tag: STATIC_TAG,
@@ -115,7 +115,7 @@ async function showReminder({ title, body, tag, taskId }) {
     vibrate: [150, 80, 150],
     icon: './icon-192.png',
     badge: './icon-badge.png',
-    actions: taskId ? [{ action: 'done', title: 'Hotovo ✓' }] : [],
+    actions: taskId ? [{ action: 'done', title: 'Done ✓' }] : [],
     data: { url: './index.html', kind: 'reminder', taskId: taskId || '' }
   });
 }
@@ -158,7 +158,7 @@ async function backgroundTick() {
   const d = await readData();
   await checkDueReminders(d);
   await writeData(d);
-  await showStatic(d, false);   // also rolls "Dnes/Zajtra" over at midnight and drops past items
+  await showStatic(d, false);   // also rolls "Today/Tomorrow" over at midnight and drops past items
 }
 
 self.addEventListener('periodicsync', (event) => {
