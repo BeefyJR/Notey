@@ -1,6 +1,6 @@
 importScripts('./summary.js');
 
-const CACHE_NAME = 'notey-cache-v19';
+const CACHE_NAME = 'notey-cache-v20';
 const DATA_CACHE = 'notey-data';          // never wiped on update: holds the notification snapshot
 const DATA_KEY = './__notey_data.json';
 const STATIC_TAG = 'notey-static-summary';
@@ -24,24 +24,31 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-/* Network-first for our own files (updates arrive without bumping the cache), cache fallback offline. */
+/* Stale-while-revalidate for our own files: the app opens instantly from cache, and a fresh copy is fetched in
+   the background for next time. If index.html changed, the page is told so it can show a small toast. */
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin === self.location.origin) {
-    event.respondWith(
-      fetch(event.request)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(event.request, { ignoreSearch: true });
+      const isDoc = event.request.mode === 'navigate' || /\/(index\.html)?$/.test(url.pathname);
+      const refresh = fetch(event.request).then(async (res) => {
+        if (res && res.ok) {
+          if (cached && isDoc) {
+            try {
+              const [a, b] = await Promise.all([cached.clone().text(), res.clone().text()]);
+              if (a !== b) broadcast({ type: 'UPDATE_READY' });
+            } catch {}
           }
-          return res;
-        })
-        .catch(() =>
-          caches.match(event.request, { ignoreSearch: true }).then((r) => r || caches.match('./index.html'))
-        )
-    );
+          await cache.put(event.request, res.clone());
+        }
+        return res;
+      }).catch(() => null);
+      if (cached) { event.waitUntil(refresh); return cached; }
+      return (await refresh) || (await cache.match('./index.html')) || Response.error();
+    })());
   } else {
     event.respondWith(caches.match(event.request).then((c) => c || fetch(event.request)));
   }
@@ -50,7 +57,7 @@ self.addEventListener('fetch', (event) => {
 /* ---------- stored snapshot of the app data ---------- */
 const emptyData = () => ({
   tasks: [], events: [], fired: [], pendingDone: [], pendingFired: [],
-  settings: { notifications: false, staticNotification: false, staticPinned: true },
+  settings: { notifications: false, staticNotification: false, staticPinned: true, emoji: '📌', emojiIcon: '' },
   lastStaticKey: '', lastStaticAt: 0
 });
 
@@ -97,7 +104,7 @@ async function showStatic(d, force) {
     renotify: false,
     silent: true,
     requireInteraction: true,
-    icon: './icon-192.png',
+    icon: (d.settings.emoji && d.settings.emojiIcon) || './icon-192.png',
     badge: './icon-badge.png',
     actions,
     data: { url: './index.html', kind: 'static', taskId: s.firstTaskId }

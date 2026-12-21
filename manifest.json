@@ -1,5 +1,5 @@
 {
-  "name": "Notey — Notes, Tasks & Calendar",
+  "name": "Notey",
   "short_name": "Notey",
   "description": "Offline-capable Notes, Tasks with tree folders, and Calendar PWA.",
   "start_url": "./index.html",

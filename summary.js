@@ -29,7 +29,14 @@
   }
 
   const plural = (n) => (n === 1 ? 'task' : 'tasks');
-  const clip = (s, n = 42) => { s = String(s || '').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+  // Cut by whole characters (graphemes), never through the middle of an emoji.
+  const seg = (typeof Intl !== 'undefined' && Intl.Segmenter) ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+  const chars = (s) => (seg ? Array.from(seg.segment(s), (x) => x.segment) : Array.from(s));
+  const clip = (s, n = 42) => {
+    s = String(s || '').trim();
+    const c = chars(s);
+    return c.length > n ? c.slice(0, n - 1).join('').trimEnd() + '…' : s;
+  };
 
   function build(data, nowMs) {
     const now = nowMs || Date.now();
@@ -44,14 +51,14 @@
 
     const lines = [];
     let firstTaskId = '';
-    const shown = [...dated, ...undated].slice(0, 2);
+    const shown = [...dated, ...undated].slice(0, 4);
     shown.forEach((t, i) => {
       if (i === 0) firstTaskId = t.id;
       if (t.date) {
         const late = t.ts < now;
-        lines.push(`${late ? '⚠' : '☐'} ${clip(t.title)} — ${when(t.date, t.time || '', now)}`);
+        lines.push(`${late ? '🔴' : '⬜'} ${clip(t.title)} — ${when(t.date, t.time || '', now)}`);
       } else {
-        lines.push(`☐ ${clip(t.title)}`);
+        lines.push(`⬜ ${clip(t.title)}`);
       }
     });
 
@@ -70,8 +77,10 @@
     });
 
     const count = tasks.length;
-    let title = count > 0 ? `Notey • ${count} ${plural(count)}` : 'Notey • All done';
+    const em = ((data.settings && data.settings.emoji) || '').trim();
+    let title = count > 0 ? `Notey • ${count} ${plural(count)}` : 'Notey • All done ✅';
     if (overdue) title += ` • ${overdue} overdue`;
+    if (em) title = `${em} ${title}`;
     const body = lines.length ? lines.join('\n') : 'No upcoming tasks or events.';
     return { title, body, firstTaskId, key: `${title}\n${body}\n${firstTaskId}` };
   }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content" />
-  <title>Notey — Notes, Tasks & Calendar</title>
+  <title>Notey</title>
   <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#000000" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -636,10 +636,6 @@
       touch-action: none; user-select: none; -webkit-user-select: none;
       animation: navIn 0.9s var(--spring) 0.1s backwards;
     }
-    .lg-refract .bottom-nav {
-      -webkit-backdrop-filter: url(#lgRefract) blur(7px) saturate(190%) brightness(1.1);
-      backdrop-filter: url(#lgRefract) blur(7px) saturate(190%) brightness(1.1);
-    }
     @keyframes navIn { from { translate: 0 46px; scale: 0.82; opacity: 0; } }
 
     .nav-indicator {
@@ -846,24 +842,107 @@
         transition-duration: 0.01ms !important; transition-delay: 0ms !important;
       }
     }
+    /* =====================================================================
+       PERFORMANCE LAYER (keeps the glass + motion, makes it cheap)
+       - big surfaces (sheets, dimmer, trays) no longer run a live backdrop blur
+       - small persistent glass (tab bar, FAB, toolbar) keeps a light blur
+       - motion uses transform/opacity only (no blur filters, no width animation)
+       ===================================================================== */
+    :root {
+      --glass-blur: blur(8px) saturate(160%);
+      --glass-sheet-solid: linear-gradient(160deg, rgba(60, 60, 68, 0.97), rgba(24, 24, 28, 0.98));
+    }
+    [data-theme="light"] {
+      --glass-blur: blur(9px) saturate(160%);
+      --glass-sheet-solid: linear-gradient(160deg, rgba(255, 255, 255, 0.98), rgba(243, 243, 249, 0.97));
+    }
+    .bottom-nav, .fab { will-change: transform; }
+    .overlay::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(0, 0, 0, 0.5); }
+    .modal-sheet {
+      -webkit-backdrop-filter: none; backdrop-filter: none;
+      background: var(--glass-sheet-solid);
+    }
+    .tray { background: var(--glass-sheet-solid); }
+
+    @keyframes navIn { from { transform: translateY(46px) scale(0.82); opacity: 0; } }
+    @keyframes fabIn { from { transform: scale(0.2) rotate(-60deg); opacity: 0; } }
+    @keyframes viewIn { from { opacity: 0; transform: translate(var(--vx, 0px), 10px); } }
+    @keyframes riseIn { from { opacity: 0; transform: translateY(18px) scale(0.96); } }
+    .view.active { animation: viewIn 0.4s var(--ease-out) backwards; }
+    .view-container.stagger :is(.note-card, .task-folder-block, .task-item, .agenda-item):nth-child(n+9) { animation: none; }
+    .empty-state { animation: riseIn 0.5s var(--ease-out) backwards; }
+
+    /* tab-bar pill: fixed width, only moves with transform (no layout per frame) */
+    .nav-indicator { translate: none; scale: none; transform: translateX(var(--ix, 0px)); will-change: transform; }
+    .bottom-nav.ready .nav-indicator { transition: transform 0.65s var(--spring), opacity 0.4s, background 0.3s; }
+    .bottom-nav.pressed .nav-indicator { scale: none; transform: translateX(var(--ix, 0px)) scale(1.12, 1.14); }
+
+    /* off-screen notes are skipped by the renderer */
+    .note-card { content-visibility: auto; contain-intrinsic-size: auto 130px; }
+
+    html.fx-lite *, html.fx-lite *::before, html.fx-lite *::after {
+      -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+    }
+    html.fx-lite .bottom-nav, html.fx-lite .editor-toolbar, html.fx-lite #toast, html.fx-lite .img-controls {
+      background: var(--glass-sheet-solid);
+    }
+    html.fx-lite .view.active, html.fx-lite .view-container.stagger * { animation: none !important; }
+
+    /* ---------- multi-select ---------- */
+    .topbar { position: relative; }
+    .sel-bar {
+      position: absolute; inset: 0; display: none; align-items: center; gap: 6px;
+      padding: 8px 12px; background: var(--bg); z-index: 2;
+    }
+    #app.selecting .sel-bar { display: flex; }
+    #selCount { flex: 1; font-size: 18px; font-weight: 700; padding-left: 4px; }
+    #app.selecting .fab { opacity: 0; pointer-events: none; }
+    #app.selecting :is(.note-card, .task-item, .task-tree-item, .task-folder-block) { position: relative; cursor: pointer; }
+    #app.selecting :is(.note-card, .task-item, .task-tree-item, .task-folder-block)::after {
+      content: ''; position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 50%;
+      border: 2px solid var(--text-muted); background: var(--surface); box-sizing: border-box; z-index: 3;
+    }
+    #app.selecting .task-folder-block::after { top: 14px; right: 12px; }
+    #app.selecting .note-card-title { padding-right: 26px; }
+    #app.selecting :is(.note-card, .task-item, .task-tree-item, .task-folder-block).selected::after {
+      content: '✓'; background: var(--accent); border-color: var(--accent); color: var(--on-accent);
+      font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+    }
+    #app.selecting :is(.note-card, .task-item, .task-tree-item, .task-folder-block).selected {
+      outline: 2px solid var(--accent); outline-offset: -2px;
+    }
+    #app.selecting .task-folder-header .icon-btn, #app.selecting [data-del-task], #app.selecting [data-del] { visibility: hidden; }
+    .note-card, .task-item, .task-tree-item { -webkit-touch-callout: none; }
+
+    .emoji-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+    .emoji-picks button {
+      width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--surface-3); font-size: 20px; cursor: pointer; padding: 0;
+    }
+    .emoji-picks button.active { border-color: var(--accent); background: var(--accent-soft); }
+    .emoji-picks input {
+      width: 92px; height: 38px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--surface-3); color: var(--text); font-size: 18px; text-align: center; outline: none; font-family: var(--font);
+    }
   </style>
 </head>
 <body>
-  <!-- Liquid-glass refraction map (used by Chromium; others fall back to plain frosted glass) -->
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-    <filter id="lgRefract" x="0" y="0" width="100%" height="100%" filterUnits="objectBoundingBox" color-interpolation-filters="sRGB">
-      <feImage href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='380' height='64' viewBox='0 0 380 64' preserveAspectRatio='none'><defs><linearGradient id='x' x1='0' x2='1' y1='0' y2='0'><stop offset='0' stop-color='rgb(255,0,0)'/><stop offset='.1' stop-color='rgb(128,0,0)'/><stop offset='.9' stop-color='rgb(128,0,0)'/><stop offset='1' stop-color='rgb(0,0,0)'/></linearGradient><linearGradient id='y' x1='0' x2='0' y1='0' y2='1'><stop offset='0' stop-color='rgb(0,0,255)'/><stop offset='.3' stop-color='rgb(0,0,128)'/><stop offset='.7' stop-color='rgb(0,0,128)'/><stop offset='1' stop-color='rgb(0,0,0)'/></linearGradient></defs><rect width='380' height='64' fill='black'/><rect width='380' height='64' fill='url(%23x)' style='mix-blend-mode:screen'/><rect width='380' height='64' fill='url(%23y)' style='mix-blend-mode:screen'/></svg>" preserveAspectRatio="none" result="map" />
-      <feDisplacementMap in="SourceGraphic" in2="map" scale="30" xChannelSelector="R" yChannelSelector="B" />
-    </filter>
-  </svg>
-
   <div id="app">
     <header class="topbar">
       <h1 id="pageTitle">Notey</h1>
       <div class="topbar-actions">
+        <button class="icon-btn" id="btnSelect" title="Select">
+          <span class="material-symbols-rounded">checklist</span>
+        </button>
         <button class="icon-btn" id="btnSettings" title="Settings">
           <span class="material-symbols-rounded">settings</span>
         </button>
+      </div>
+      <div class="sel-bar" id="selBar">
+        <button class="icon-btn" id="selClose" title="Cancel"><span class="material-symbols-rounded">close</span></button>
+        <span id="selCount">0 selected</span>
+        <button class="icon-btn" id="selAll" title="Select all"><span class="material-symbols-rounded">select_all</span></button>
+        <button class="icon-btn" id="selDelete" title="Delete selected"><span class="material-symbols-rounded" style="color:var(--danger)">delete</span></button>
       </div>
     </header>
 
@@ -1185,10 +1264,29 @@
         <label class="switch"><input type="checkbox" id="setStaticPinned" /><span class="slider"></span></label>
       </div>
 
+      <div class="setting-row" style="flex-direction:column;align-items:flex-start">
+        <div class="setting-info">
+          <strong>Notification emoji</strong>
+          <span>Used in the summary title and as its icon. Leave empty for the app icon.</span>
+        </div>
+        <div class="emoji-picks" id="emojiPicks">
+          <button type="button" data-emoji="📌">📌</button><button type="button" data-emoji="📝">📝</button><button type="button" data-emoji="✅">✅</button><button type="button" data-emoji="⏰">⏰</button><button type="button" data-emoji="🔔">🔔</button><button type="button" data-emoji="✨">✨</button><button type="button" data-emoji="🔥">🔥</button>
+          <input type="text" id="setEmoji" maxlength="12" placeholder="any 🙂" autocomplete="off" />
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
+          <strong>Lighter glass</strong>
+          <span>Turns off live blur and entrance effects if the app feels slow</span>
+        </div>
+        <label class="switch"><input type="checkbox" id="setLite" /><span class="slider"></span></label>
+      </div>
+
       <div style="display:flex;gap:8px;margin-top:14px">
         <button class="btn-secondary" id="btnUpdateStatic" style="flex:1">Update Summary</button>
       </div>
-      <div style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:12px">Notey build 11 · English</div>
+      <div style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:12px">Notey build 12 · English</div>
     </div>
   </div>
 
@@ -1229,18 +1327,23 @@
         if (m.type === 'REFRESH_STATIC_REQUEST') updateStaticSummary();
         else if (m.type === 'PENDING') applyPending(m.doneIds || [], m.fired || []);
         else if (m.type === 'COMPLETE_TASK') applyPending([m.id], []);
+        else if (m.type === 'UPDATE_READY') showToast('Update downloaded. It applies next time you open Notey.');
       });
     }
 
+    let lastKb = -1, kbRaf = 0;
     function updateKeyboardOffset() {
       if (!window.visualViewport) return;
       const vv = window.visualViewport;
-      const kbHeight = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      const kbHeight = Math.round(Math.max(0, window.innerHeight - vv.height - vv.offsetTop));
+      if (kbHeight === lastKb) return;
+      lastKb = kbHeight;
       document.documentElement.style.setProperty('--kb-offset', kbHeight + 'px');
     }
+    function scheduleKb() { if (!kbRaf) kbRaf = requestAnimationFrame(() => { kbRaf = 0; updateKeyboardOffset(); }); }
     if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', updateKeyboardOffset);
-      window.visualViewport.addEventListener('scroll', updateKeyboardOffset);
+      window.visualViewport.addEventListener('resize', scheduleKb);
+      window.visualViewport.addEventListener('scroll', scheduleKb);
     }
 
     const defaultState = {
@@ -1265,7 +1368,9 @@
         accentV2: true,
         notifications: false,
         staticNotification: false,
-        staticPinned: true
+        staticPinned: true,
+        emoji: '📌',
+        lite: false
       }
     };
 
@@ -1372,6 +1477,11 @@
       document.getElementById('setNotifications').checked = !!state.settings.notifications;
       document.getElementById('setStaticNotif').checked = !!state.settings.staticNotification;
       document.getElementById('setStaticPinned').checked = state.settings.staticPinned !== false;
+      document.documentElement.classList.toggle('fx-lite', !!state.settings.lite);
+      document.getElementById('setLite').checked = !!state.settings.lite;
+      const emo = document.getElementById('setEmoji');
+      if (emo && document.activeElement !== emo) emo.value = state.settings.emoji || '';
+      document.querySelectorAll('#emojiPicks [data-emoji]').forEach(b => b.classList.toggle('active', b.dataset.emoji === state.settings.emoji));
       document.querySelectorAll('#accentDots .accent-dot').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.accent === state.settings.accent);
       });
@@ -1398,6 +1508,37 @@
       } catch { return false; }
     }
 
+    // ---- emoji for the notification (title prefix + large icon) ----
+    function firstGrapheme(str) {
+      str = String(str || '').trim();
+      if (!str) return '';
+      try {
+        if (window.Intl && Intl.Segmenter) return [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(str)][0].segment;
+      } catch {}
+      return Array.from(str)[0] || '';
+    }
+    let emojiIconCache = { e: null, url: '' };
+    function emojiIconUrl(e) {
+      if (!e) return '';
+      if (emojiIconCache.e === e) return emojiIconCache.url;
+      let url = '';
+      try {
+        const c = document.createElement('canvas');
+        c.width = c.height = 192;
+        const g = c.getContext('2d');
+        g.fillStyle = '#1c1c1e';
+        g.beginPath();
+        if (g.roundRect) g.roundRect(0, 0, 192, 192, 44); else g.rect(0, 0, 192, 192);
+        g.fill();
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.font = '112px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+        g.fillText(e, 96, 106);
+        url = c.toDataURL('image/png');
+      } catch {}
+      emojiIconCache = { e, url };
+      return url;
+    }
+
     // Mirror the data the service worker needs, so it can keep the notification fresh while the app is closed.
     let lastSyncJson = '';
     function syncToSW(force = false) {
@@ -1409,7 +1550,9 @@
         settings: {
           notifications: !!state.settings.notifications,
           staticNotification: !!state.settings.staticNotification,
-          staticPinned: state.settings.staticPinned !== false
+          staticPinned: state.settings.staticPinned !== false,
+          emoji: state.settings.emoji || '',
+          emojiIcon: emojiIconUrl(state.settings.emoji || '')
         },
         force
       };
@@ -1464,7 +1607,7 @@
     }
 
     function getUpcomingSummaryData() {
-      return NoteySummary.build({ tasks: deadlineItems(), events: state.events }, Date.now());
+      return NoteySummary.build({ tasks: deadlineItems(), events: state.events, settings: { emoji: state.settings.emoji || '' } }, Date.now());
     }
 
     function updateStaticSummary() {
@@ -1473,7 +1616,7 @@
       if (!pill || !text) return;
       const { title, body } = getUpcomingSummaryData();
       if (state.settings.staticNotification) {
-        text.textContent = body;
+        if (text.textContent !== body) text.textContent = body;
         pill.classList.add('visible');
       } else {
         pill.classList.remove('visible');
@@ -1546,7 +1689,9 @@
     function switchTab(tab) {
       const prev = activeTab;
       const dir = TAB_ORDER.indexOf(tab) - TAB_ORDER.indexOf(prev);
+      if (tab !== prev) exitSelect();
       activeTab = tab;
+      document.getElementById('btnSelect').style.display = tab === 'calendar' ? 'none' : '';
       document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
       const nextView = document.getElementById(`view-${tab}`);
       nextView.style.setProperty('--vx', (dir > 0 ? 30 : dir < 0 ? -30 : 0) + 'px');
@@ -1559,7 +1704,7 @@
         staggerIn();
         try {
           title.animate(
-            [{ opacity: 0, transform: `translateX(${dir > 0 ? 14 : -14}px)`, filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }],
+            [{ opacity: 0, transform: `translateX(${dir > 0 ? 14 : -14}px)` }, { opacity: 1, transform: 'none' }],
             { duration: 480, easing: 'cubic-bezier(.22,1,.36,1)' }
           );
           const ind = document.querySelector('.nav-indicator');
@@ -1577,10 +1722,6 @@
     function initGlassNav() {
       const nav = document.querySelector('.bottom-nav');
       if (!nav) return;
-      const ua = navigator.userAgent;
-      const chromium = /Chrome|Chromium|CriOS|EdgA|SamsungBrowser/.test(ua) && !/iPhone|iPad|iPod/.test(ua);
-      if (chromium) document.documentElement.classList.add('lg-refract');
-
       positionNavIndicator();
       requestAnimationFrame(() => requestAnimationFrame(() => nav.classList.add('ready')));
       window.addEventListener('resize', positionNavIndicator);
@@ -1589,10 +1730,12 @@
       // press & drag across the bar, like iOS 26
       const btns = [...nav.querySelectorAll('.nav-btn')];
       const release = () => nav.classList.remove('pressed');
-      nav.addEventListener('pointerdown', () => nav.classList.add('pressed'));
+      let rects = [];
+      nav.addEventListener('pointerdown', () => { rects = btns.map(b => b.getBoundingClientRect()); nav.classList.add('pressed'); });
       nav.addEventListener('pointermove', (e) => {
         if (!nav.classList.contains('pressed')) return;
-        const hit = btns.find(b => { const r = b.getBoundingClientRect(); return e.clientX >= r.left && e.clientX < r.right; });
+        const i = rects.findIndex(r => e.clientX >= r.left && e.clientX < r.right);
+        const hit = i >= 0 ? btns[i] : null;
         if (hit && hit.dataset.tab !== activeTab) switchTab(hit.dataset.tab);
       });
       ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => nav.addEventListener(t, release));
@@ -1649,7 +1792,7 @@
       const grid = document.getElementById('notesGrid');
       const list = state.notes
         .filter(n => activeNoteFolder === 'all' || n.folderId === activeNoteFolder)
-        .filter(n => !q || ((n.title || '') + ' ' + String(n.html || '').replace(/<[^>]+>/g, ' ')).toLowerCase().includes(q))
+        .filter(n => !q || ((n.title || '') + ' ' + notePlain(n)).toLowerCase().includes(q))
         .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
       if (!list.length) {
@@ -1658,11 +1801,11 @@
       }
 
       grid.innerHTML = list.map(n => {
-        const plain = String(n.html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        const plain = notePlain(n);
         const dt = new Date(n.updatedAt || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
         const folder = state.noteFolders.find(f => f.id === n.folderId);
         return `
-          <div class="note-card" data-id="${n.id}">
+          <div class="note-card${selMode && selected.has(n.id) ? ' selected' : ''}" data-id="${n.id}">
             <div class="note-card-title">${escapeHtml(n.title || 'Untitled')}</div>
             <div class="note-card-preview">${escapeHtml(plain || 'Empty note')}</div>
             <div class="note-card-footer">
@@ -1673,9 +1816,98 @@
           </div>`;
       }).join('');
 
+      refreshSel();
       grid.querySelectorAll('.note-card').forEach(card => {
-        card.addEventListener('click', (e) => e.target.closest('[data-del]') ? NoteyBoard.remove(card.dataset.id) : openNoteEditor(card.dataset.id));
+        let lpTimer = null, lpX = 0, lpY = 0, lpFired = false;
+        const stop = () => { clearTimeout(lpTimer); lpTimer = null; };
+        card.addEventListener('pointerdown', (e) => {
+          lpFired = false; lpX = e.clientX; lpY = e.clientY;
+          stop();
+          lpTimer = setTimeout(() => {
+            lpFired = true;
+            if (navigator.vibrate) navigator.vibrate(20);
+            if (!selMode) enterSelect(card.dataset.id); else toggleSel(card.dataset.id);
+          }, 450);
+        });
+        card.addEventListener('pointermove', (e) => { if (lpTimer && Math.hypot(e.clientX - lpX, e.clientY - lpY) > 10) stop(); });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => card.addEventListener(t, stop));
+        card.addEventListener('contextmenu', (e) => e.preventDefault());
+        card.addEventListener('click', (e) => {
+          if (lpFired) { lpFired = false; e.preventDefault(); return; }
+          if (selMode) { toggleSel(card.dataset.id); return; }
+          if (e.target.closest('[data-del]')) NoteyBoard.remove(card.dataset.id); else openNoteEditor(card.dataset.id);
+        });
       });
+    }
+
+    // plain-text preview, cached per note version (keeps search + render cheap)
+    function notePlain(n) {
+      if (n._pk !== n.updatedAt || n._ph !== (n.html || '').length) {
+        Object.defineProperty(n, '_pt', { value: String(n.html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), writable: true, configurable: true, enumerable: false });
+        Object.defineProperty(n, '_pk', { value: n.updatedAt, writable: true, configurable: true, enumerable: false });
+        Object.defineProperty(n, '_ph', { value: (n.html || '').length, writable: true, configurable: true, enumerable: false });
+      }
+      return n._pt;
+    }
+
+    // ---------- multi-select (notes + tasks) ----------
+    let selMode = false;
+    const selected = new Set();
+    const SEL_SELECTOR = '#notesGrid .note-card, #tasksList .task-item[data-id], #tasksList .task-tree-item[data-id], #tasksList .task-folder-block';
+    const selKey = (el) => el.dataset.tf || el.dataset.id;
+
+    function refreshSel() {
+      document.querySelectorAll(SEL_SELECTOR).forEach(el => el.classList.toggle('selected', selMode && selected.has(selKey(el))));
+      const c = document.getElementById('selCount');
+      if (c) c.textContent = selected.size ? `${selected.size} selected` : 'Select items';
+    }
+    function enterSelect(id) {
+      if (activeTab === 'calendar') return;
+      selMode = true; selected.clear();
+      if (id) selected.add(id);
+      document.getElementById('app').classList.add('selecting');
+      refreshSel();
+    }
+    function exitSelect() {
+      if (!selMode) return;
+      selMode = false; selected.clear();
+      document.getElementById('app').classList.remove('selecting');
+      refreshSel();
+    }
+    function toggleSel(id) {
+      if (selected.has(id)) selected.delete(id); else selected.add(id);
+      refreshSel();
+    }
+    function selectAllToggle() {
+      const keys = [...document.querySelectorAll(SEL_SELECTOR)].filter(el => el.offsetParent !== null).map(selKey);
+      const all = keys.length && keys.every(k => selected.has(k));
+      selected.clear();
+      if (!all) keys.forEach(k => selected.add(k));
+      refreshSel();
+    }
+    async function deleteSelected() {
+      const n = selected.size;
+      if (!n) return showToast('Nothing selected');
+      if (activeTab === 'notes') {
+        const ok = await askConfirm(`Delete ${n} note${n > 1 ? 's' : ''}?`, 'They will be permanently deleted.');
+        if (!ok) return;
+        state.notes = state.notes.filter(x => !selected.has(x.id));
+        saveState(); exitSelect(); renderNotes();
+        showToast(`${n} note${n > 1 ? 's' : ''} deleted`);
+      } else {
+        const fids = state.taskFolders.filter(f => selected.has(f.id)).map(f => f.id);
+        const tcount = state.tasks.filter(t => selected.has(t.id)).length;
+        const parts = [];
+        if (tcount) parts.push(`${tcount} task${tcount > 1 ? 's' : ''}`);
+        if (fids.length) parts.push(`${fids.length} folder${fids.length > 1 ? 's' : ''}`);
+        const ok = await askConfirm(`Delete ${parts.join(' and ')}?`, fids.length ? 'Tasks inside a deleted folder are kept and move out of it, unless you selected them too.' : 'This cannot be undone.');
+        if (!ok) return;
+        state.tasks = state.tasks.filter(t => !selected.has(t.id));
+        state.tasks.forEach(t => { if (fids.includes(t.folderId)) t.folderId = ''; });
+        state.taskFolders = state.taskFolders.filter(f => !fids.includes(f.id));
+        saveState(); exitSelect(); renderTasks(); updateStaticSummary();
+        showToast('Deleted');
+      }
     }
 
     function renderSingleTaskHtml(t, isTreeChild = false) {
@@ -1800,6 +2032,7 @@
       parts.push('<div id="ungroupedZone"></div>');
 
       listEl.innerHTML = parts.join('');
+      refreshSel();
 
       listEl.querySelectorAll('[data-toggle]').forEach(btn => {
         btn.addEventListener('click', (e) => {
@@ -2082,7 +2315,7 @@
       }
 
       function onStart(e) {
-        if (drag) return;
+        if (drag || selMode) return;
         if (e.type === 'mousedown' && e.button !== 0) return;
         const el = e.target.closest(ITEM_SEL) || (e.target.closest(FOLDER_HEAD_SEL) && e.target.closest('.task-folder-block'));
         if (!el || e.target.closest('button')) return;
@@ -2123,6 +2356,13 @@
       });
       listEl.addEventListener('click', (e) => {
         if (justDragged) { e.stopPropagation(); e.preventDefault(); }
+      }, true);
+      listEl.addEventListener('click', (e) => {
+        if (!selMode) return;
+        const el = e.target.closest('.task-item[data-id], .task-tree-item[data-id], .task-folder-block');
+        if (!el) return;
+        e.stopPropagation(); e.preventDefault();
+        toggleSel(selKey(el));
       }, true);
     }
 
@@ -2309,7 +2549,7 @@
       saveCurrentNote();
       document.getElementById('noteEditor').classList.remove('open');
       document.getElementById('imgControls').classList.remove('open');
-      document.documentElement.style.setProperty('--kb-offset', '0px');
+      document.documentElement.style.setProperty('--kb-offset', '0px'); lastKb = 0;
     }
 
     function updateNoteMeta() {
@@ -2610,6 +2850,8 @@
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
           try { pullPending(); checkReminders(); updateStaticSummary(); } catch {}
+        } else {
+          try { syncToSW(true); } catch {}   // leaving the app: make sure the pinned notification is fresh
         }
       });
 
@@ -2632,7 +2874,26 @@
         }
       });
 
-      document.getElementById('noteSearch').addEventListener('input', renderNotes);
+      let searchT = 0;
+      document.getElementById('noteSearch').addEventListener('input', () => { clearTimeout(searchT); searchT = setTimeout(renderNotes, 120); });
+
+      document.getElementById('btnSelect').addEventListener('click', () => enterSelect(null));
+      document.getElementById('selClose').addEventListener('click', exitSelect);
+      document.getElementById('selAll').addEventListener('click', selectAllToggle);
+      document.getElementById('selDelete').addEventListener('click', deleteSelected);
+      document.getElementById('btnSelect').style.display = activeTab === 'calendar' ? 'none' : '';
+
+      document.getElementById('setLite').addEventListener('change', (e) => {
+        state.settings.lite = e.target.checked; saveState(); applyTheme();
+      });
+      const applyEmoji = (v) => {
+        state.settings.emoji = firstGrapheme(v);
+        saveState(); applyTheme(); updateStaticSummary(); syncToSW(true);
+      };
+      document.querySelectorAll('#emojiPicks [data-emoji]').forEach(b => b.addEventListener('click', () => {
+        const emo = document.getElementById('setEmoji'); emo.value = b.dataset.emoji; applyEmoji(b.dataset.emoji);
+      }));
+      document.getElementById('setEmoji').addEventListener('change', (e) => { applyEmoji(e.target.value); e.target.value = state.settings.emoji; });
 
       document.getElementById('btnAddTaskFolder').addEventListener('click', () => openFolderModal('tasks'));
       document.getElementById('btnClearFolderDeadline').addEventListener('click', () => {
@@ -2767,7 +3028,7 @@
         if (editingNoteId) { state.notes = state.notes.filter(n => n.id !== editingNoteId); saveState(); }
         editingNoteId = null;
         document.getElementById('noteEditor').classList.remove('open');
-        document.documentElement.style.setProperty('--kb-offset', '0px');
+        document.documentElement.style.setProperty('--kb-offset', '0px'); lastKb = 0;
         renderNotes();
       });
 
