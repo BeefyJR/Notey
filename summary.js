@@ -1,13 +1,13 @@
 /* Shared by index.html and sw.js: event types + friendly date labels. */
 (function (root) {
   const EVENT_TYPES = {
-    event: { label: 'Event', icon: '📅' },
-    birthday: { label: 'Birthday', icon: '🎂' },
-    nameday: { label: 'Name Day', icon: '🎉' },
-    holiday: { label: 'Holiday', icon: '🎄' },
-    meeting: { label: 'Meeting', icon: '🤝' },
-    anniversary: { label: 'Anniversary', icon: '💍' },
-    other: { label: 'Other', icon: '📌' }
+    event: { label: 'Event' },
+    birthday: { label: 'Birthday' },
+    nameday: { label: 'Name Day' },
+    holiday: { label: 'Holiday' },
+    meeting: { label: 'Meeting' },
+    anniversary: { label: 'Anniversary' },
+    other: { label: 'Other' }
   };
 
   const pad = (n) => String(n).padStart(2, '0');

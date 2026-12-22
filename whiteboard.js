@@ -25,7 +25,6 @@
   // Paint-like palette (2 rows) + a third row of recently used custom colours
   const PALETTE = ['auto', '#7f7f7f', '#880015', '#ed1c24', '#ff7f27', '#fff200', '#22b14c', '#00a2e8', '#3f48cc', '#a349a4',
                    '#ffffff', '#c3c3c3', '#b97a57', '#ffaec9', '#ffc90e', '#efe4b0', '#b5e61d', '#99d9ea', '#7092be', '#c8bfe7'];
-  const EMOJI = [...'😀😂😊😍😎🤔😢😡👍👎👏🙏💪👀🔥✨⭐💡✅❌❓❗🎉🎯📌📎📅⏰💰📚✏🚀🌈🌞🌙🍎🍕☕🐶🐱🌸🏠🚗💻📱🎵⚽'];
   const swBg = (c) => c === 'auto' ? 'linear-gradient(135deg,#fff 50%,#000 50%)' : c;
   const dpr = () => Math.min(devicePixelRatio || 1, 2);   // 3x phone screens are costly and 2x is plenty for strokes
 
@@ -87,7 +86,7 @@
   const shapeBtn = (k) => `<button data-a="t:${k}" title="${k}"><svg viewBox="0 0 24 24">${SHAPE_SVG[k]}</svg></button>`;
   const ribbon = [
     group('select', 'Selection', btn('t:select', 'arrow_selector_tool', 'Select') + btn('t:hand', 'pan_tool', 'Pan')),
-    group('image', 'Image', btn('image', 'add_photo_alternate', 'Insert image') + btn('emoji', 'add_reaction', 'Emoji')
+    group('image', 'Image', btn('image', 'add_photo_alternate', 'Insert image') + btn('emoji', 'add_reaction', 'Icons')
       + btn('rl', 'rotate_left', 'Rotate left', false, 'data-sel') + btn('rr', 'rotate_right', 'Rotate right', false, 'data-sel')),
     group('tools', 'Tools', btn('t:pen', 'edit', 'Pencil') + btn('t:highlighter', 'ink_highlighter', 'Highlighter') + btn('t:fill', 'format_color_fill', 'Fill') + btn('t:text', 'title', 'Text')
       + btn('t:eraser', 'ink_eraser', 'Eraser') + btn('t:picker', 'colorize', 'Colour picker') + btn('t:zoom', 'zoom_in', 'Magnifier')),
@@ -294,7 +293,7 @@
   const seg = (on, a, b) => `<div class="wbrow seg"><button data-a="fillOff" class="${on ? '' : 'on'}">${icon('check_box_outline_blank')}Outline</button><button data-a="fillOn" class="${on ? 'on' : ''}">${icon('square')}Filled</button></div>`;
 
   function panelHtml() {
-    if (popup === 'emoji') return `<div class="wbrow emo">${EMOJI.map(e => `<button data-e="${e}">${e}</button>`).join('')}</div>`;
+    if (popup === 'emoji') return `<div class="wbrow emo">${NOTEY_ICONS.STICKERS.map(n => `<button data-s="${n}" aria-label="${n}">${NOTEY_ICONS.svg(n, '24px')}</button>`).join('')}</div>`;
     if (popup === 'brushes') return `<div class="wbrow">${Object.entries(BRUSHES).map(([k, [i, t]]) => `<button class="opt ${tool === k ? 'on' : ''}" data-a="t:${k}" title="${t}">${icon(i)}<small>${t}</small></button>`).join('')}</div>`
       + rng('size', 'Size', 1, 60, size) + rng('al', 'Opacity', 10, 100, alpha * 100, '%');
     if (sel) {
@@ -516,7 +515,7 @@
     const title = $('#wbtitle').value.trim(), folderId = note.folderId;
     const exists = state.notes.some(n => n === note);
     if (!exists && !items.length && !title) return;
-    const next = { title, folderId, board: { items, cam, light }, html: escapeHtml(items.filter(o => o.t === 'text').map(o => o.text).join(' ')) || '🎨 Whiteboard' };
+    const next = { title, folderId, board: { items, cam, light }, html: escapeHtml(items.filter(o => o.t === 'text').map(o => o.text).join(' ')) || 'Whiteboard' };
     if (JSON.stringify(next) === JSON.stringify({ title: note.title, folderId: note.folderId, board: note.board, html: note.html })) return;
     Object.assign(note, next, { updatedAt: Date.now() });
     if (!exists) state.notes.unshift(note);
@@ -569,7 +568,7 @@
   root.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t) return;
-    const { a = '', c, e: emo } = t.dataset;
+    const { a = '', c, s: sticker } = t.dataset;
     if (t.dataset.reset) {
       const k = t.dataset.reset, inp = root.querySelector(`input[data-i="${k}"]`);
       if (inp) { inp.value = DEFAULTS[k]; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -577,7 +576,10 @@
     }
     if (a !== 'wheel') commitText();
     if (c) { pickColor(c); return; }
-    if (emo) { place({ t: 'text', text: emo, x: 0, y: 0, c: 'auto', size: 64 }); return; }
+    if (sticker) {
+      const ink = color === 'auto' ? '#7c83f7' : color;
+      place({ t: 'img', src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(NOTEY_ICONS.svg(sticker, '256', ink)), x: 0, y: 0, w: 80, h: 80 }); return;
+    }
     if (a.startsWith('tgt:')) { tgt = +a.slice(4); setUI(); }
     else if (a === 'wheel') $('#wbwheel').click();
     else if (a === 'fold') { root.classList.toggle('fold'); setUI(); }

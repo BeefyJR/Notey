@@ -1,11 +1,11 @@
 importScripts('./summary.js');
 
-const CACHE_NAME = 'notey-cache-v32';
+const CACHE_NAME = 'notey-cache-v35';
 const DATA_CACHE = 'notey-data';          // never wiped on update: holds the notification snapshot
 const DATA_KEY = './__notey_data.json';
 const OLD_STATIC_TAG = 'notey-static-summary';   // removed feature: close any leftover one
 const LATE_WINDOW = 12 * 3600 * 1000;     // still fire a reminder up to 12 h after it was due
-const ASSETS = ['./', './index.html', './manifest.json', './app.js', './summary.js', './birthdays.js', './whiteboard.js', './icon-192.png', './icon-512.png', './icon-badge.png',
+const ASSETS = ['./', './index.html', './manifest.json', './app.js', './summary.js', './icons.js', './birthdays.js', './whiteboard.js', './icon-192.png', './icon-512.png', './icon-badge.png',
   './fonts/icons.woff2', './fonts/inter-latin.woff2', './fonts/inter-latin-ext.woff2'];
 
 /* ---------- install / update ----------
@@ -82,7 +82,7 @@ async function showReminder({ title, body, tag, taskId }) {
     vibrate: [150, 80, 150],
     icon: './icon-192.png',
     badge: './icon-badge.png',
-    actions: taskId ? [{ action: 'done', title: 'Done ✓' }] : [],
+    actions: taskId ? [{ action: 'done', title: 'Done' }] : [],
     data: { url: './index.html', kind: 'reminder', taskId: taskId || '' }
   });
 }
@@ -115,7 +115,7 @@ async function checkDueReminders(d) {
     const target = new Date(`${e.date}T${e.time}`).getTime() - Number(e.reminder || 0) * 60000;
     if (now >= target && now - target < LATE_WINDOW) {
       const meta = NOTEY_EVENT_TYPES[e.type] || NOTEY_EVENT_TYPES.event;
-      await fire(id, `Notey ${meta.label}`, `${meta.icon} ${e.title} at ${e.time}`, '');
+      await fire(id, `Notey ${meta.label}`, `${e.title} at ${e.time}`, '');
     }
   }
   d.fired = d.fired.slice(-400);

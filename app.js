@@ -309,7 +309,7 @@ function checkReminders() {
       state.firedReminders.push(id);
       saveState();
       const meta = EVENT_TYPES[e.type] || EVENT_TYPES.event;
-      pushReminderToAndroid(`Notey ${meta.label}`, `${meta.icon} ${e.title} at ${e.time}`, id);
+      pushReminderToAndroid(`Notey ${meta.label}`, `${e.title} at ${e.time}`, id);
       showToast(`Upcoming: ${e.title}`);
     }
   });
@@ -345,7 +345,10 @@ function popTask(id) {
 function switchTab(tab) {
   const prev = activeTab;
   const dir = TAB_ORDER.indexOf(tab) - TAB_ORDER.indexOf(prev);
-  if (tab !== prev) exitSelect();
+  if (tab !== prev) {
+    exitSelect();
+    if (calPicked) { calPicked = null; renderCalendar(); }
+  }
   activeTab = tab;
   document.getElementById('btnSelect').style.display = tab === 'calendar' ? 'none' : '';
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active', 'enter'));
@@ -605,7 +608,7 @@ function folderDeadlineHtml(folder, allDone) {
 function deadlineItems() {
   const folderItems = state.taskFolders.filter(f => f.date).map(f => {
     const ts = state.tasks.filter(t => t.folderId === f.id);
-    return { id: 'folder-' + f.id, title: '📁 ' + f.name, date: f.date, time: f.time || '', done: ts.length > 0 && ts.every(t => t.done), priority: 'medium', folderId: '' };
+    return { id: 'folder-' + f.id, title: f.name, date: f.date, time: f.time || '', done: ts.length > 0 && ts.every(t => t.done), priority: 'medium', folderId: '' };
   });
   return [...state.tasks, ...folderItems];
 }
@@ -749,7 +752,7 @@ function askConfirm(title, text, okLabel = 'Delete') {
   });
 }
 
-let editTaskId = null, editEventId = null, calView = 'day';
+let editTaskId = null, editEventId = null, calView = 'day', calPicked = null, shownEventIds = [];
 const el = (id) => document.getElementById(id);
 
 function setModalMode(modal, title, button) {
@@ -1073,12 +1076,15 @@ const pen = (kind, id) => `<button class="icon-btn" data-edit="${kind}" data-id=
 // One pass over everything, keeping the dates that start with `prefix` (day, month or year).
 function agendaRows(prefix) {
   const year = prefix.slice(0, 4), rows = [];
-  const add = (date, order, time, title, sub, buttons) => {
+  const add = (date, order, time, title, sub, buttons, eventId) => {
     if (!date || !date.startsWith(prefix)) return;
     const when = calView === 'day' ? '' : new Date(date + 'T00:00').toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' }) + ' • ';
-    rows.push({ date, key: date + order + (time || ''), html: `
-      <div class="agenda-item">
-        <div ${calView === 'day' ? '' : `data-go="${date}"`}>
+    const picking = calPicked !== null, picked = picking && calPicked.has(eventId);
+    const pickAttr = picking && eventId ? `data-pick="${eventId}" role="checkbox" tabindex="0" aria-checked="${picked}"` : '';
+    if (picking) buttons = eventId ? `<span class="material-symbols-rounded">${picked ? 'check_box' : 'check_box_outline_blank'}</span>` : '';
+    rows.push({ date, eventId, key: date + order + (time || ''), html: `
+      <div class="agenda-item ${picking && eventId ? 'pick' : ''} ${picked ? 'picked' : ''}" ${pickAttr}>
+        <div ${calView === 'day' || picking ? '' : `data-go="${date}"`}>
           <strong>${title}</strong>
           <div style="font-size:12px;color:var(--text-muted)">${when}${sub}</div>
         </div>${buttons}
@@ -1091,11 +1097,11 @@ function agendaRows(prefix) {
       if (!NoteySummary.occursOn(e, date)) date = year + '-02-28';
     }
     const meta = EVENT_TYPES[e.type] || EVENT_TYPES.event;
-    add(date, 0, e.time, `${meta.icon} ${escapeHtml(e.title)}`,
-      `${meta.label}${e.born ? ' • ' + (Number(year) - e.born) + ' years' : ''} • 🕒 ${e.time}${e.reminder !== 'none' ? ' • 🔔' : ''}`,
-      pen('event', e.id) + `<button class="icon-btn" data-del-ev="${e.id}" aria-label="Delete"><span class="material-symbols-rounded">delete</span></button>`);
+    add(date, 0, e.time, `${NOTEY_ICONS.svg(e.type)} ${escapeHtml(e.title)}`,
+      `${meta.label}${e.born ? ' • ' + (Number(year) - e.born) + ' years' : ''} • ${NOTEY_ICONS.svg('clock')} ${e.time}${e.reminder !== 'none' ? ' • ' + NOTEY_ICONS.svg('bell') : ''}`,
+      pen('event', e.id), e.id);
   });
-  state.taskFolders.forEach(f => add(f.date, 1, f.time, `📁 ${escapeHtml(f.name)}`,
+  state.taskFolders.forEach(f => add(f.date, 1, f.time, `${NOTEY_ICONS.svg('folder')} ${escapeHtml(f.name)}`,
     `Folder deadline${f.time ? ' • ' + f.time : ''}`, pen('folder', f.id)));
   state.tasks.forEach(t => add(t.date, 2, t.time, escapeHtml(t.title),
     `Task${t.time ? ' • ' + t.time : ''} • ${t.done ? 'Done' : 'Pending'}`, pen('task', t.id)));
@@ -1114,6 +1120,18 @@ function renderAgenda() {
     : calView === 'month' ? `${monthName(m)} ${y}`
     : new Date(sy, sm - 1, sd).toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' });
   const rows = agendaRows(isYear ? `${y}-` : calView === 'month' ? `${y}-${String(m + 1).padStart(2, '0')}-` : selectedDateStr);
+  shownEventIds = rows.map(r => r.eventId).filter(Boolean);
+  const picking = calPicked !== null;
+  if (picking) calPicked = new Set(shownEventIds.filter(id => calPicked.has(id)));
+  el('calSelBar').hidden = !picking;
+  el('calSelect').innerHTML = NOTEY_ICONS.svg(picking ? 'close' : 'select', '18');
+  el('calSelect').title = picking ? 'Cancel' : 'Select';
+  el('calSelect').setAttribute('aria-label', el('calSelect').title);
+  el('calSelect').classList.toggle('active', picking);
+  if (picking) {
+    el('calSelCount').textContent = `${calPicked.size} selected`;
+    el('calSelEdit').disabled = el('calSelDelete').disabled = !calPicked.size;
+  }
   let month = '';
   el('agendaList').innerHTML = rows.map(r => {
     const mm = r.date.slice(5, 7);
@@ -1131,7 +1149,10 @@ function openEventModal(ev = null) {
   }
   editEventId = ev ? ev.id : null;
   el('eventTypeInput').value = ev?.type || 'event';
+  el('eventTypeInput').onchange = () => { el('eventTypeIcon').innerHTML = NOTEY_ICONS.svg(el('eventTypeInput').value, '18px'); };
+  el('eventTypeInput').onchange();
   el('eventDateInput').value = ev ? ev.date : selectedDateStr;
+  el('btnDelEvent').hidden = !ev;
   setModalMode('eventModal', ev ? 'Edit Event' : 'New Calendar Event', ev ? 'Save Changes' : 'Save Event');
   el('eventModal').classList.add('open');
 }
@@ -1145,7 +1166,8 @@ function initCalendarClicks() {
       calDate = new Date(now.getFullYear(), now.getMonth(), 1);
       selectedDateStr = toDateStr(now);
       calView = 'day';
-    } else calView = b.dataset.view;
+    } else if (b.id === 'calSelect') calPicked = calPicked ? null : new Set();
+    else calView = b.dataset.view;
     renderCalendar();
   });
   document.getElementById('calGrid').addEventListener('click', (e) => {
@@ -1169,9 +1191,59 @@ function initCalendarClicks() {
       calView = 'day';
       return renderCalendar();
     }
-    const del = e.target.closest('[data-del-ev]');
-    if (!del) return;
-    state.events = state.events.filter(x => x.id !== del.dataset.delEv);
+    const row = e.target.closest('[data-pick]');
+    if (row) {
+      const id = row.dataset.pick;
+      if (!calPicked.delete(id)) calPicked.add(id);
+      renderCalendar();
+    }
+  });
+  el('agendaList').addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.pick) { e.preventDefault(); e.target.click(); }
+  });
+
+  const removeEvents = async (ids, question) => {
+    if (!await askConfirm(question, 'This cannot be undone. Repeating events are removed for every year.')) return false;
+    state.events = state.events.filter(x => !ids.has(x.id));
+    saveState(); syncReminders();
+    return true;
+  };
+  el('btnDelEvent').addEventListener('click', async () => {
+    const ev = state.events.find(x => x.id === editEventId);
+    if (!ev || !await removeEvents(new Set([ev.id]), `Delete "${ev.title}"?`)) return;
+    el('eventModal').classList.remove('open');
+    renderCalendar();
+  });
+  el('calSelAll').addEventListener('click', () => {
+    calPicked = new Set(calPicked.size === new Set(shownEventIds).size ? [] : shownEventIds);
+    renderCalendar();
+  });
+  el('calSelDelete').addEventListener('click', async () => {
+    const n = calPicked.size;
+    if (!await removeEvents(calPicked, `Delete ${n} event${n > 1 ? 's' : ''}?`)) return;
+    calPicked = null;
+    renderCalendar();
+  });
+  el('calSelEdit').addEventListener('click', () => {
+    const keep = '<option value="">Keep as is</option>';
+    el('bulkType').innerHTML = keep + el('eventTypeInput').innerHTML.replace(/ selected(="")?/g, '');
+    el('bulkReminder').innerHTML = keep + el('eventReminderInput').innerHTML.replace(/ selected(="")?/g, '');
+    el('bulkDate').value = el('bulkTime').value = '';
+    el('bulkModal').classList.add('open');
+  });
+  el('btnSaveBulk').addEventListener('click', () => {
+    const changes = {};
+    for (const [key, id] of [['type', 'bulkType'], ['date', 'bulkDate'], ['time', 'bulkTime'], ['reminder', 'bulkReminder']]) {
+      if (el(id).value) changes[key] = el(id).value;
+    }
+    if (!Object.keys(changes).length) return showToast('Nothing to change');
+    state.events.forEach(ev => {
+      if (!calPicked.has(ev.id)) return;
+      if (changes.date && ev.born && changes.date !== ev.date) ev.born = Number(changes.date.slice(0, 4));
+      Object.assign(ev, changes);
+    });
+    el('bulkModal').classList.remove('open');
+    calPicked = null;
     saveState(); renderCalendar(); syncReminders();
   });
   document.getElementById('pickerMonthGrid').addEventListener('click', (e) => {
@@ -1186,7 +1258,7 @@ function initCalendarClicks() {
 function setupBirthdays() {
   const $ = (id) => document.getElementById(id);
   const body = $('noteBody'), pop = $('bdayPop'), all = $('bdayAll');
-  const options = Object.entries(EVENT_TYPES).map(([k, v]) => `<option value="${k}">${v.icon} ${v.label}</option>`).join('');
+  const options = Object.entries(EVENT_TYPES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   all.innerHTML = options; all.value = 'birthday';
   let parsed = { found: [], skipped: [] };
   const squash = (s) => s.replace(/[\s\u200B•]/g, '');
