@@ -67,7 +67,10 @@ function cloneObj(o) {
   try { return structuredClone(o); } catch { return JSON.parse(JSON.stringify(o)); }
 }
 
+let saveBlocked = false; // true when saved data can't be read and couldn't be copied aside
 let state = loadState();
+// ask the browser not to evict our data when the device runs low on space
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 let activeTab = 'notes';
 let activeNoteFolder = 'all';
 let taskFilter = 'all';
@@ -109,12 +112,19 @@ function loadState() {
         return st;
       })()
     };
-  } catch {
+  } catch (err) {
+    // never let the starter content overwrite data we failed to read: keep a copy first
+    console.error('Could not read saved data:', err);
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) localStorage.setItem(STORAGE_KEY + '_recovery_' + Date.now(), raw);
+    } catch { saveBlocked = true; }
     return cloneObj(defaultState);
   }
 }
 
 function saveState() {
+  if (saveBlocked) return false;
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); return true; }
   catch { showToast('Storage is full. Changes are not saved: remove some images.'); return false; }
 }
