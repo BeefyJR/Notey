@@ -872,13 +872,6 @@
     /* off-screen notes are skipped by the renderer */
     .note-card { content-visibility: auto; contain-intrinsic-size: auto 130px; }
 
-    html.fx-lite *, html.fx-lite *::before, html.fx-lite *::after {
-      -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
-    }
-    html.fx-lite .bottom-nav, html.fx-lite .editor-toolbar, html.fx-lite #toast, html.fx-lite .img-controls {
-      background: var(--glass-sheet-solid);
-    }
-    html.fx-lite .view.active, html.fx-lite .view-container.stagger * { animation: none !important; }
 
     /* ---------- multi-select ---------- */
     .topbar { position: relative; }
@@ -922,7 +915,53 @@
       transition: transform 0.46s var(--ease-out), opacity 0.2s ease;
     }
     @starting-style { .overlay.open .modal-sheet { transform: translateY(104%); opacity: 0; } }
+    /* =====================================================================
+       LIGHT GLASS (default). Same look, no live blur:
+       - tab bar, FAB, toolbar, toast and image controls use a tinted fill + rim light instead of
+         blurring whatever is behind them every frame
+       - the gradient ring (CSS mask) becomes a plain sheen layer
+       - smaller shadows and rim glow, so each surface is cheaper to paint
+       "Live glass blur" in Settings (html.fx-live) turns the real blur back on.
+       ===================================================================== */
+    :root {
+      --glass-solid: rgba(34, 34, 40, 0.9);
+      --glass-fill: var(--glass-solid);
+      --glass-shadow: 0 6px 16px rgba(0, 0, 0, 0.42);
+      --glass-hi: inset 0 1.5px 2px rgba(255, 255, 255, 0.36), inset 0 -1px 2px rgba(255, 255, 255, 0.1), inset 0 0 0 0.5px rgba(255, 255, 255, 0.16);
+    }
+    [data-theme="light"] {
+      --glass-solid: rgba(255, 255, 255, 0.92);
+      --glass-fill: var(--glass-solid);
+      --glass-shadow: 0 6px 16px rgba(30, 30, 60, 0.16);
+    }
+    .bottom-nav, #toast, .img-controls, .editor-toolbar, .fab { -webkit-backdrop-filter: none; backdrop-filter: none; }
+    .bottom-nav { background: linear-gradient(135deg, var(--glass-tint), var(--glass-tint-2)), var(--glass-solid); }
+    .bottom-nav::before, #toast::before, .img-controls::before, .editor-toolbar::before, .fab::before {
+      padding: 0; -webkit-mask: none; mask: none;
+      background: linear-gradient(155deg, rgba(255,255,255,0.18), rgba(255,255,255,0) 38%, rgba(255,255,255,0) 68%, rgba(255,255,255,0.07));
+    }
+    [data-theme="light"] .bottom-nav::before, [data-theme="light"] #toast::before,
+    [data-theme="light"] .img-controls::before, [data-theme="light"] .editor-toolbar::before {
+      background: linear-gradient(155deg, rgba(255,255,255,0.9), rgba(255,255,255,0) 40%, rgba(255,255,255,0) 70%, rgba(255,255,255,0.5));
+    }
+    .modal-sheet { box-shadow: var(--glass-hi), 0 -8px 28px rgba(0, 0, 0, 0.4); }
+    .fab { will-change: auto; }
+    .view-container.stagger :is(.note-card, .task-folder-block, .task-item, .agenda-item):nth-child(n+7) { animation: none; }
+
+    html.fx-live { --glass-solid: rgba(40, 40, 46, 0.5); }
+    html.fx-live[data-theme="light"] { --glass-solid: rgba(255, 255, 255, 0.6); }
+    html.fx-live :is(.bottom-nav, #toast, .img-controls, .editor-toolbar, .fab) { -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+      #bdayPop { display: none; position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--kb-offset, 0px) + 84px); z-index: 75;
+      border: 0; border-radius: 24px; padding: 12px 20px; background: var(--accent); color: #111; font: 600 15px inherit; font-family: inherit; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+    #bdayPop.show { display: block; }
+    #bdayModal .modal-sheet { max-height: 85vh; overflow-y: auto; }
+    .bday-row { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--glass-field-border, #8884); }
+    .bday-row small { color: var(--text-muted); }
+    .bday-row select { grid-column: 2 / -1; padding: 8px; border-radius: 10px; background: var(--surface); color: inherit; border: 1px solid #8884; }
+    #bdaySkipped { font-size: 12px; color: var(--text-muted); margin: 10px 0; }
   </style>
+  <link rel="icon" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
 </head>
 <body>
   <div id="app">
@@ -1190,6 +1229,21 @@
     </div>
   </div>
 
+  <!-- ADD BIRTHDAYS -->
+  <button id="bdayPop">🎂 <span></span></button>
+  <div class="overlay" id="bdayModal" style="z-index:80">
+    <div class="modal-sheet">
+      <div class="modal-title">
+        <span>Add birthdays</span>
+        <button class="icon-btn" data-close="bdayModal"><span class="material-symbols-rounded">close</span></button>
+      </div>
+      <div class="field"><label>Set all to</label><select id="bdayAll"></select></div>
+      <div id="bdayList"></div>
+      <div id="bdaySkipped"></div>
+      <button class="btn-primary" id="bdaySave">Add to calendar</button>
+    </div>
+  </div>
+
   <!-- MONTH / YEAR PICKER MODAL -->
   <div class="overlay" id="monthYearModal">
     <div class="modal-sheet">
@@ -1243,13 +1297,13 @@
 
       <div class="setting-row">
         <div class="setting-info">
-          <strong>Lighter glass</strong>
-          <span>Turns off live blur and entrance effects if the app feels slow</span>
+          <strong>Live glass blur</strong>
+          <span>Real-time blur behind the tab bar and buttons. Prettier, but heavier on phones</span>
         </div>
-        <label class="switch"><input type="checkbox" id="setLite" /><span class="slider"></span></label>
+        <label class="switch"><input type="checkbox" id="setLive" /><span class="slider"></span></label>
       </div>
 
-      <div style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:12px">Notey build 13 · English</div>
+      <div style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:12px">Notey build 14 · English</div>
     </div>
   </div>
 
@@ -1267,6 +1321,7 @@
   </div>
 
   <script src="./summary.js"></script>
+  <script src="./birthdays.js"></script>
   <script>
     const STORAGE_KEY = 'notey_state_v1';
     let swRegistration = null;
@@ -1329,7 +1384,7 @@
         accent: 'ocean',
         accentV2: true,
         notifications: false,
-        lite: false
+        live: false
       }
     };
 
@@ -1434,8 +1489,8 @@
       document.documentElement.setAttribute('data-accent', state.settings.accent || 'ocean');
       document.getElementById('setDarkMode').checked = !!state.settings.dark;
       document.getElementById('setNotifications').checked = !!state.settings.notifications;
-      document.documentElement.classList.toggle('fx-lite', !!state.settings.lite);
-      document.getElementById('setLite').checked = !!state.settings.lite;
+      document.documentElement.classList.toggle('fx-live', !!state.settings.live);
+      document.getElementById('setLive').checked = !!state.settings.live;
       document.querySelectorAll('#accentDots .accent-dot').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.accent === state.settings.accent);
       });
@@ -1468,7 +1523,7 @@
       const msg = {
         type: 'SYNC_DATA',
         tasks: deadlineItems().map(t => ({ id: t.id, title: t.title, date: t.date || '', time: t.time || '', done: !!t.done })),
-        events: state.events.map(e => ({ id: e.id, type: e.type, title: e.title, date: e.date, time: e.time || '', reminder: e.reminder })),
+        events: state.events.map(e => ({ id: e.id, repeat: e.repeat, type: e.type, title: e.title, date: e.date, time: e.time || '', reminder: e.reminder })),
         fired: state.firedReminders.slice(-400),
         settings: {
           notifications: !!state.settings.notifications
@@ -1547,7 +1602,7 @@
         }
       });
 
-      state.events.forEach(e => {
+      state.events.flatMap(ev => ev.date ? NoteySummary.dates(ev).map(date => ({ ...ev, date })) : []).forEach(e => {
         if (e.reminder === 'none' || !e.date || !e.time) return;
         const offsetMs = Number(e.reminder || 0) * 60000;
         const id = `ev-${e.id}-${e.date}-${e.time}-${e.reminder}`;
@@ -2318,7 +2373,7 @@
 
       for (let d = 1; d <= daysInMonth; d++) {
         const ds = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        const hasEvent = state.events.some(e => e.date === ds);
+        const hasEvent = state.events.some(e => NoteySummary.occursOn(e, ds));
         const hasTask = state.tasks.some(t => t.date === ds) || state.taskFolders.some(f => f.date === ds);
         html += `
           <button class="cal-day ${ds === todayStr ? 'today' : ''} ${ds === selectedDateStr ? 'selected' : ''}" data-ds="${ds}">
@@ -2337,7 +2392,7 @@
       });
 
       document.getElementById('agendaDateLabel').textContent = selectedDateStr;
-      const evs = state.events.filter(e => e.date === selectedDateStr);
+      const evs = state.events.filter(e => NoteySummary.occursOn(e, selectedDateStr));
       const tks = state.tasks.filter(t => t.date === selectedDateStr);
       const fls = state.taskFolders.filter(f => f.date === selectedDateStr);
       const agenda = document.getElementById('agendaList');
@@ -2354,7 +2409,7 @@
           <div class="agenda-item">
             <div>
               <strong>${meta.icon} ${escapeHtml(e.title)}</strong>
-              <div style="font-size:12px;color:var(--text-muted)">${meta.label} • 🕒 ${e.time}${e.reminder !== 'none' ? ' • 🔔' : ''}</div>
+              <div style="font-size:12px;color:var(--text-muted)">${meta.label}${e.born ? ' • ' + (Number(selectedDateStr.slice(0, 4)) - e.born) + ' years' : ''} • 🕒 ${e.time}${e.reminder !== 'none' ? ' • 🔔' : ''}</div>
             </div>
             <button class="icon-btn" data-del-ev="${e.id}" style="width:32px;height:32px"><span class="material-symbols-rounded" style="font-size:18px;color:var(--text-muted)">delete</span></button>
           </div>`;
@@ -2380,6 +2435,73 @@
           state.events = state.events.filter(e => e.id !== btn.dataset.delEv);
           saveState(); renderCalendar(); syncReminders();
         });
+      });
+    }
+
+    function setupBirthdays() {
+      const $ = (id) => document.getElementById(id);
+      const body = $('noteBody'), pop = $('bdayPop'), all = $('bdayAll');
+      const options = Object.entries(EVENT_TYPES).map(([k, v]) => `<option value="${k}">${v.icon} ${v.label}</option>`).join('');
+      all.innerHTML = options; all.value = 'birthday';
+      let parsed = { found: [], skipped: [] };
+      const squash = (s) => s.replace(/[\s\u200B•]/g, '');
+
+      // Show the popup only while the whole note text is selected.
+      document.addEventListener('selectionchange', () => {
+        const sel = getSelection();
+        let show = false;
+        if ($('noteEditor').classList.contains('open') && sel.rangeCount && !sel.isCollapsed
+            && squash(body.innerText) && squash(sel.toString()).includes(squash(body.innerText))
+            && body.contains(sel.anchorNode)) {
+          parsed = NoteyBirthdays.parseLines(body.innerText);
+          show = parsed.found.length > 0;
+        }
+        pop.classList.toggle('show', show);
+        if (show) pop.querySelector('span').textContent = `Add birthdays (${parsed.found.length})`;
+      });
+
+      pop.addEventListener('pointerdown', (e) => e.preventDefault()); // keep the selection
+      pop.addEventListener('click', () => {
+        all.value = 'birthday';
+        $('bdayList').innerHTML = parsed.found.map((p, i) => `
+          <div class="bday-row">
+            <input type="checkbox" data-i="${i}" checked />
+            <strong>${escapeHtml(p.name)}</strong>
+            <small>${p.d} ${MONTHS_SHORT[p.mo - 1]}${p.y ? ' ' + p.y : ''}</small>
+            <select data-type="${i}">${options}</select>
+          </div>`).join('');
+        $('bdayList').querySelectorAll('select').forEach(s => { s.value = 'birthday'; });
+        $('bdaySkipped').textContent = parsed.skipped.length ? 'Not recognised: ' + parsed.skipped.join(' | ') : '';
+        body.blur(); getSelection().removeAllRanges(); pop.classList.remove('show');
+        $('bdayModal').classList.add('open');
+      });
+
+      all.addEventListener('change', () => $('bdayList').querySelectorAll('select').forEach(s => { s.value = all.value; }));
+
+      $('bdaySave').addEventListener('click', () => {
+        const picked = [...$('bdayList').querySelectorAll('input:checked')];
+        if (!picked.length) return showToast('Tick at least one name');
+        let added = 0;
+        picked.forEach(box => {
+          const i = box.dataset.i, p = parsed.found[i];
+          const type = $('bdayList').querySelector(`[data-type="${i}"]`).value;
+          const yearly = ['birthday', 'nameday', 'anniversary', 'holiday'].includes(type);
+          const now = new Date();
+          let year = yearly && p.y ? p.y : now.getFullYear();
+          // One-off events without a year go to the next time that date comes.
+          if (!yearly) year = p.y || (new Date(year, p.mo - 1, p.d + 1) <= now ? year + 1 : year);
+          const two = (n) => String(n).padStart(2, '0');
+          const date = `${year}-${two(p.mo)}-${two(p.d)}`;
+          if (state.events.some(e => e.type === type && e.title === p.name && e.date.slice(5) === date.slice(5))) return;
+          state.events.push({
+            id: 'e' + Date.now() + '-' + i, type, title: p.name, date, time: '09:00', reminder: '0',
+            repeat: yearly ? 'yearly' : '', born: (type === 'birthday' || type === 'anniversary') ? p.y : null
+          });
+          added++;
+        });
+        $('bdayModal').classList.remove('open');
+        saveState(); renderCalendar(); syncReminders();
+        showToast(added ? `Added ${added} to calendar` : 'Already in your calendar');
       });
     }
 
@@ -2787,8 +2909,8 @@
       document.getElementById('selDelete').addEventListener('click', deleteSelected);
       document.getElementById('btnSelect').style.display = activeTab === 'calendar' ? 'none' : '';
 
-      document.getElementById('setLite').addEventListener('change', (e) => {
-        state.settings.lite = e.target.checked; saveState(); applyTheme();
+      document.getElementById('setLive').addEventListener('change', (e) => {
+        state.settings.live = e.target.checked; saveState(); applyTheme();
       });
 
       document.getElementById('btnAddTaskFolder').addEventListener('click', () => openFolderModal('tasks'));
@@ -2874,6 +2996,8 @@
         document.getElementById('eventModal').classList.remove('open');
         saveState(); renderCalendar(); syncReminders();
       });
+
+      setupBirthdays();
 
       document.getElementById('btnSettings').addEventListener('click', () => {
         document.getElementById('settingsModal').classList.add('open');

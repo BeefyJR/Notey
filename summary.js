@@ -29,5 +29,17 @@
   }
 
   root.NOTEY_EVENT_TYPES = EVENT_TYPES;
-  root.NoteySummary = { when };
+  // The dates an event falls on in one year (29 Feb moves to 28 Feb in normal years).
+  function inYear(e, y) {
+    const [, m, d] = e.date.split('-').map(Number);
+    return `${y}-${pad(m)}-${pad(Math.min(d, new Date(y, m, 0).getDate()))}`;
+  }
+  const occursOn = (e, ds) => e.repeat === 'yearly' ? inYear(e, Number(ds.slice(0, 4))) === ds : e.date === ds;
+  const dates = (e) => {
+    if (e.repeat !== 'yearly') return [e.date];
+    const y = new Date().getFullYear();
+    return [inYear(e, y), inYear(e, y + 1)];
+  };
+
+  root.NoteySummary = { when, occursOn, dates };
 })(typeof self !== 'undefined' ? self : this);

@@ -5,7 +5,7 @@
   const icon = (n) => `<span class="material-symbols-rounded">${n}</span>`;
   const btn = (a, i, t, label, extra = '') => `<button data-a="${a}" title="${t}" ${extra}>${icon(i)}${label ? `<small>${t}</small>` : ''}</button>`;
 
-  const BRUSHES = { marker: ['ink_highlighter', 'Marker'], calligraphy: ['stylus', 'Calligraphy'], spray: ['grain', 'Spray'] };
+  const BRUSHES = { marker: ['brush', 'Marker'], calligraphy: ['stylus', 'Calligraphy'], spray: ['grain', 'Spray'] };
   const SHAPE_SVG = {
     line: '<path d="M4 20L20 4"/>',
     arrow: '<path d="M4 20L20 4M10 4h10v10"/>',
@@ -51,11 +51,13 @@
   #wbpanel:empty{display:none}
   .wbrow{display:flex;gap:4px;align-items:center;overflow-x:auto;flex:none;scrollbar-width:none;font-size:12px}
   .wbrow::-webkit-scrollbar{display:none}
-  .wbrow.duo{gap:10px;overflow:hidden}
+  .wbrow.duo{flex-direction:column;align-items:stretch;gap:2px;overflow:visible}
   .rg{flex:1;min-width:0;display:flex;align-items:center;gap:6px}
   .rg span{color:var(--text-muted);font-size:11.5px;font-weight:600;width:44px;flex:none}
+  #wb .rs{min-width:30px;width:30px;height:30px;border-radius:50%;color:var(--text-muted)}
+  #wb .rs .material-symbols-rounded{font-size:19px}
   .rg input[type=range]{flex:1;min-width:50px;accent-color:var(--accent)}
-  .rg b{width:38px;text-align:right;font-size:11.5px;font-variant-numeric:tabular-nums;flex:none}
+  .rg b{width:36px;text-align:right;font-size:11.5px;font-variant-numeric:tabular-nums;flex:none}
   #wb .seg button{flex-direction:row;gap:6px;padding:0 14px;height:34px;border:1px solid var(--glass-field-border);font-size:12.5px;font-weight:600}
   #wb .opt{min-width:56px;height:46px}
   #wb .emo{flex-wrap:wrap;max-height:26vh;overflow:auto} #wb .emo button{font-size:26px;min-width:42px;height:42px}
@@ -87,7 +89,7 @@
     group('select', 'Selection', btn('t:select', 'arrow_selector_tool', 'Select') + btn('t:hand', 'pan_tool', 'Pan')),
     group('image', 'Image', btn('image', 'add_photo_alternate', 'Insert image') + btn('emoji', 'add_reaction', 'Emoji')
       + btn('rl', 'rotate_left', 'Rotate left', false, 'data-sel') + btn('rr', 'rotate_right', 'Rotate right', false, 'data-sel')),
-    group('tools', 'Tools', btn('t:pen', 'edit', 'Pencil') + btn('t:fill', 'format_color_fill', 'Fill') + btn('t:text', 'title', 'Text')
+    group('tools', 'Tools', btn('t:pen', 'edit', 'Pencil') + btn('t:highlighter', 'ink_highlighter', 'Highlighter') + btn('t:fill', 'format_color_fill', 'Fill') + btn('t:text', 'title', 'Text')
       + btn('t:eraser', 'ink_eraser', 'Eraser') + btn('t:picker', 'colorize', 'Colour picker') + btn('t:zoom', 'zoom_in', 'Magnifier')),
     group('brushes', 'Brushes', `<button class="big" data-a="brushes" title="Brushes"><span class="material-symbols-rounded" id="brushIc">ink_highlighter</span><small>Brush ▾</small></button>`),
     group('shapes', 'Shapes', SHAPE_LIST.map(shapeBtn).join('')),
@@ -95,13 +97,13 @@
       + `<div class="pal" id="pal">${PALETTE.map(c => `<button data-c="${c}" title="${c}" style="background:${swBg(c)}"></button>`).join('')}<span id="rec" style="display:contents"></span></div>`
       + `<button class="wheel" data-a="wheel" title="Custom colour"></button><input type="color" id="wbwheel" data-i="wheel" hidden>`, 'colgrp'),
     group('layers', 'Layers', btn('front', 'flip_to_front', 'Bring to front', false, 'data-sel') + btn('backz', 'flip_to_back', 'Send to back', false, 'data-sel')
-      + btn('dup', 'content_copy', 'Duplicate', false, 'data-sel') + btn('del', 'delete', 'Delete', false, 'data-sel'))
+      + btn('dup', 'content_copy', 'Duplicate', false, 'data-sel'))
   ].join('');
 
   const root = document.createElement('div');
   root.id = 'wb';
   root.innerHTML = `<canvas></canvas>
-  <div class="wbtop wbs">${btn('back', 'arrow_back', 'Back')}<input id="wbtitle" placeholder="Untitled board">${btn('undo', 'undo', 'Undo')}${btn('redo', 'redo', 'Redo')}${btn('more', 'more_horiz', 'Board options')}</div>
+  <div class="wbtop wbs">${btn('back', 'arrow_back', 'Back')}<input id="wbtitle" placeholder="Untitled board">${btn('undo', 'undo', 'Undo')}${btn('redo', 'redo', 'Redo')}${btn('del', 'delete', 'Delete selected', false, 'data-sel')}${btn('more', 'more_horiz', 'Board options')}</div>
   <div id="wbbottom">
     <button class="grab wbs" data-a="fold" title="Hide or show tools">${icon('expand_more')}<i id="grabDot"></i></button>
     <div id="wbpanel" class="wbs"></div>
@@ -157,6 +159,10 @@
       ctx.lineWidth = o.w;
       if (o.tool === 'eraser') { ctx.globalCompositeOperation = 'destination-out'; ctx.lineWidth = o.w * 4; }
       if (o.tool === 'marker') { ctx.globalAlpha *= 0.4; ctx.lineWidth = o.w * 4; }
+      if (o.tool === 'highlighter') {
+        ctx.globalAlpha *= 0.4; ctx.lineWidth = o.w * 3.5; ctx.lineCap = 'square'; ctx.lineJoin = 'bevel';
+        if (light) ctx.globalCompositeOperation = 'multiply';
+      }
       if (o.tool === 'spray') {
         o.pts.forEach(([x, y], i) => {
           for (let k = 0; k < 14; k++) {
@@ -248,6 +254,19 @@
       ctx.strokeStyle = ctx.fillStyle = '#64b5f6'; ctx.lineWidth = 1.5 / cam.z;
       ctx.strokeRect(b.x, b.y, b.w, b.h);
       if (sel.t !== 'path') ctx.fillRect(b.x + b.w - h / 2, b.y + b.h - h / 2, h, h);
+      // rotate handle: tap = +45°, drag = free rotate
+      const hr = 14 / cam.z, hx = b.x + b.w / 2, hy = b.y - 32 / cam.z;
+      ctx.beginPath(); ctx.moveTo(hx, b.y); ctx.lineTo(hx, hy + hr); ctx.stroke();
+      ctx.beginPath(); ctx.arc(hx, hy, hr, 0, 7); ctx.fill();
+      ctx.strokeStyle = ctx.fillStyle = '#0d2b45'; ctx.lineWidth = 2 / cam.z; ctx.lineCap = 'round';
+      const ar = hr * 0.5, ea = 4.5;
+      ctx.beginPath(); ctx.arc(hx, hy, ar, -0.5, ea); ctx.stroke();
+      const ex = hx + ar * Math.cos(ea), ey = hy + ar * Math.sin(ea), tx = -Math.sin(ea), ty = Math.cos(ea);
+      ctx.beginPath();
+      ctx.moveTo(ex + tx * hr * 0.4, ey + ty * hr * 0.4);
+      ctx.lineTo(ex - ty * hr * 0.3, ey + tx * hr * 0.3);
+      ctx.lineTo(ex + ty * hr * 0.3, ey - tx * hr * 0.3);
+      ctx.closePath(); ctx.fill();
       ctx.restore();
     }
   }
@@ -269,7 +288,8 @@
     return x >= b.x - m && x <= b.x + b.w + m && y >= b.y - m && y <= b.y + b.h + m;
   });
 
-  const rng = (k, label, min, max, v, unit = '') => `<label class="rg"><span>${label}</span><input type="range" data-i="${k}" min="${min}" max="${max}" value="${Math.round(v)}"><b class="v" data-u="${unit}">${Math.round(v)}${unit}</b></label>`;
+  const rng = (k, label, min, max, v, unit = '') => `<div class="rg"><span>${label}</span><input type="range" data-i="${k}" min="${min}" max="${max}" value="${Math.round(v)}"><b class="v" data-u="${unit}">${Math.round(v)}${unit}</b><button class="rs" data-reset="${k}" title="Reset to default">${icon('restart_alt')}</button></div>`;
+  const DEFAULTS = { size: 4, al: 100, tsize: 24, rot: 0 };
   const fontRow = (f, b) => `<div class="wbrow">${Object.keys(FONTS).map(n => `<button data-a="f:${n}" class="${n === f ? 'on' : ''}" style="font-family:${FONTS[n]};padding:0 12px">${n}</button>`).join('')}<button data-a="bold" class="${b ? 'on' : ''}"><b>B</b></button></div>`;
   const seg = (on, a, b) => `<div class="wbrow seg"><button data-a="fillOff" class="${on ? '' : 'on'}">${icon('check_box_outline_blank')}Outline</button><button data-a="fillOn" class="${on ? 'on' : ''}">${icon('square')}Filled</button></div>`;
 
@@ -281,10 +301,10 @@
       let h = '';
       if (sel.t === 'text') h += fontRow(sel.f || 'Sans', sel.b) + rng('tsize', 'Size', 8, 200, sel.size);
       if (sel.t === 'shape') h += seg(sel.fill);
-      h += `<div class="wbrow duo">${rng('rot', 'Rotate', -180, 180, (sel.r || 0) * 180 / Math.PI, '°')}${rng('al', 'Opacity', 10, 100, (sel.al ?? 1) * 100, '%')}</div>`;
+      h += `<div class="wbrow duo">${rng('rot', 'Rotate', -180, 180, ((((sel.r || 0) * 180 / Math.PI + 180) % 360) + 360) % 360 - 180, '°')}${rng('al', 'Opacity', 10, 100, (sel.al ?? 1) * 100, '%')}</div>`;
       return h;
     }
-    if (tool === 'pen' || isBrush(tool)) return `<div class="wbrow duo">${rng('size', 'Size', 1, 60, size)}${rng('al', 'Opacity', 10, 100, alpha * 100, '%')}</div>`;
+    if (tool === 'pen' || tool === 'highlighter' || isBrush(tool)) return `<div class="wbrow duo">${rng('size', 'Size', 1, 60, size)}${rng('al', 'Opacity', 10, 100, alpha * 100, '%')}</div>`;
     if (tool === 'eraser') return rng('size', 'Size', 1, 60, size);
     if (isShape(tool)) return seg(filled) + `<div class="wbrow duo">${rng('size', 'Outline', 1, 40, size)}${rng('al', 'Opacity', 10, 100, alpha * 100, '%')}</div>`;
     if (tool === 'text') return fontRow(font, bold) + rng('size', 'Size', 1, 60, size);
@@ -383,7 +403,16 @@
     if (tool === 'hand' || e.button === 1) drag = { kind: 'pan', sx: e.clientX - cam.x, sy: e.clientY - cam.y };
     else if (tool === 'select') {
       const b = sel && items.includes(sel) && box(sel), r = 18 / cam.z;
-      if (b && sel.t !== 'path' && Math.hypot(local(sel, p)[0] - b.x - b.w, local(sel, p)[1] - b.y - b.h) < r) drag = { kind: 'size', p, o: { ...sel }, before: snap() };
+      let rh = false;
+      if (b) {
+        const lp = local(sel, p);
+        if (Math.hypot(lp[0] - (b.x + b.w / 2), lp[1] - (b.y - 32 / cam.z)) < 24 / cam.z) {
+          const [cx, cy] = mid(sel);
+          rh = true; drag = { kind: 'rot', a0: Math.atan2(p[1] - cy, p[0] - cx), r0: sel.r || 0, before: snap(), o: { ...sel } };
+        }
+      }
+      if (rh) { /* rotate handle grabbed */ }
+      else if (b && sel.t !== 'path' && Math.hypot(local(sel, p)[0] - b.x - b.w, local(sel, p)[1] - b.y - b.h) < r) drag = { kind: 'size', p, o: { ...sel }, before: snap() };
       else { sel = hit(p) || null; if (sel) drag = { kind: 'move', p, o: { ...sel }, before: snap() }; else drag = { kind: 'pan', sx: e.clientX - cam.x, sy: e.clientY - cam.y }; }
       setUI();
     } else if (tool === 'text') {
@@ -422,6 +451,14 @@
     const p = world(e), o = drag.o;
     if (drag.kind === 'pan') { cam.x = e.clientX - drag.sx; cam.y = e.clientY - drag.sy; }
     else if (drag.kind === 'draw') { if (o.t === 'path') o.pts.push(p); else { o.w = p[0] - o.x; o.h = p[1] - o.y; } }
+    else if (drag.kind === 'rot') {
+      const [cx, cy] = mid(drag.o);
+      let r = drag.r0 + Math.atan2(p[1] - cy, p[0] - cx) - drag.a0;
+      if (Math.abs(r - drag.r0) > 0.05) drag.moved = true;
+      const st = Math.PI / 12, k = Math.round(r / st) * st;
+      if (Math.abs(r - k) < 0.07) r = k;
+      if (drag.moved) sel.r = r;
+    }
     else if (drag.kind === 'move') { sel.x = o.x + p[0] - drag.p[0]; sel.y = o.y + p[1] - drag.p[1]; drag.moved = true; }
     else {
       const [cx, cy] = mid(o), a = local(o, drag.p), q = local(o, p);
@@ -442,7 +479,8 @@
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
     if (drag) {
-      if (drag.moved) { past.push(drag.before); future = []; }
+      if (drag.kind === 'rot' && !drag.moved) { past.push(drag.before); future = []; sel.r = (drag.r0 || 0) + Math.PI / 4; }
+      else if (drag.moved) { past.push(drag.before); future = []; }
       drag = null;
     }
     base = null;
@@ -532,6 +570,11 @@
     const t = e.target.closest('button');
     if (!t) return;
     const { a = '', c, e: emo } = t.dataset;
+    if (t.dataset.reset) {
+      const k = t.dataset.reset, inp = root.querySelector(`input[data-i="${k}"]`);
+      if (inp) { inp.value = DEFAULTS[k]; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); }
+      return;
+    }
     if (a !== 'wheel') commitText();
     if (c) { pickColor(c); return; }
     if (emo) { place({ t: 'text', text: emo, x: 0, y: 0, c: 'auto', size: 64 }); return; }
@@ -543,6 +586,7 @@
     else if (a.startsWith('t:')) {
       const k = a.slice(2);
       tool = k;
+      if (k === 'highlighter' && color === 'auto') color = '#fff200';
       if (isBrush(k)) brush = k; else popup = null;
       if (k !== 'select') sel = null;
       setUI(); draw();
@@ -557,7 +601,7 @@
     else if (a === 'redo' && future.length) { past.push(snap()); items = future.pop(); sel = null; setUI(); changed(); }
     else if (a === 'more') more();
     else if (a === 'image') $('input[type=file]').click();
-    else if (sel && (a === 'rl' || a === 'rr')) restyle({ r: (sel.r || 0) + (a === 'rl' ? -1 : 1) * Math.PI / 2 });
+    else if (sel && (a === 'rl' || a === 'rr')) restyle({ r: (sel.r || 0) + (a === 'rl' ? -1 : 1) * Math.PI / 4 });
     else if (sel && ['del', 'front', 'backz', 'dup'].includes(a)) {
       remember();
       if (a === 'dup') { sel = { ...sel, x: sel.x + 24, y: sel.y + 24 }; items.push(sel); }

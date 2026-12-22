@@ -1,11 +1,11 @@
 importScripts('./summary.js');
 
-const CACHE_NAME = 'notey-cache-v21';
+const CACHE_NAME = 'notey-cache-v26';
 const DATA_CACHE = 'notey-data';          // never wiped on update: holds the notification snapshot
 const DATA_KEY = './__notey_data.json';
 const OLD_STATIC_TAG = 'notey-static-summary';   // removed feature: close any leftover one
 const LATE_WINDOW = 12 * 3600 * 1000;     // still fire a reminder up to 12 h after it was due
-const ASSETS = ['./', './index.html', './manifest.json', './summary.js', './whiteboard.js', './icon-192.png', './icon-512.png', './icon-badge.png'];
+const ASSETS = ['./', './index.html', './manifest.json', './summary.js', './birthdays.js', './whiteboard.js', './icon-192.png', './icon-512.png', './icon-badge.png'];
 
 /* ---------- install / update ---------- */
 self.addEventListener('install', (event) => {
@@ -123,7 +123,8 @@ async function checkDueReminders(d) {
     const target = new Date(`${t.date}T${t.time}`).getTime();
     if (now >= target && now - target < LATE_WINDOW) await fire(id, 'Notey Task Reminder', t.title, t.id);
   }
-  for (const e of d.events) {
+  for (const ev of d.events) for (const date of (ev.date ? NoteySummary.dates(ev) : [])) {
+    const e = { ...ev, date };
     if (e.reminder === 'none' || !e.date || !e.time) continue;
     const id = `ev-${e.id}-${e.date}-${e.time}-${e.reminder}`;
     if (d.fired.includes(id)) continue;
