@@ -18,6 +18,12 @@
       d.dataset.theme = st.dark === false ? 'light' : 'dark';
       d.dataset.accent = st.accentV2 || st.accent !== 'amber' ? st.accent || 'ocean' : 'ocean';
       d.classList.toggle('fx-live', !!st.live);
+      if (st.accent === 'custom' && /^#[0-9a-f]{6}$/i.test(st.accentCustom)) {
+        const c = st.accentCustom, n = parseInt(c.slice(1), 16);
+        d.style.setProperty('--accent', c);
+        d.style.setProperty('--accent-soft', c + '33');
+        d.style.setProperty('--on-accent', .299*(n>>16) + .587*(n>>8&255) + .114*(n&255) > 140 ? '#111111' : '#ffffff');
+      }
       if (st.dark === false) document.querySelector('meta[name="theme-color"]').content = '#f4f4f7';
     } catch {}
   </script>
@@ -1009,6 +1015,20 @@
       .sp-line { stroke-dashoffset: 0 !important; }
       .sp-reveal { transform: none !important; }
     }
+    /* fast sheets: solid fill, one short transform, no fade or layered shadows */
+    .overlay { transition-delay: .18s; }
+    .overlay.open { transition-delay: 0s; }
+    .overlay::before { transition-duration: .18s; }
+    .modal-sheet { background: var(--surface); box-shadow: 0 -1px 0 var(--border); opacity: 1; contain: paint; transition: transform .18s ease-in; }
+    .overlay.open .modal-sheet { transition: transform .22s cubic-bezier(.2,.8,.2,1); }
+    .accent-dot.custom { background: conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red); }
+    .cal-bar { display: flex; gap: 6px; margin: 4px 0 8px; }
+    .cal-bar .chip { cursor: pointer; }
+    #calToday { margin-left: auto; }
+    .cal-group { font-size: 14px; margin: 14px 0 8px; color: var(--accent); }
+    .agenda-item > div:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .agenda-item .icon-btn { width: 32px; height: 32px; flex: none; color: var(--text-muted); }
+    .agenda-item .icon-btn span { font-size: 18px; }
   </style>
   <link rel="icon" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
@@ -1073,6 +1093,12 @@
           <button class="icon-btn" id="calNext" aria-label="Next month"><span class="material-symbols-rounded">chevron_right</span></button>
         </div>
         <div class="cal-grid" id="calGrid"></div>
+        <div class="cal-bar" id="calBar">
+          <button class="chip active" data-view="day">Day</button>
+          <button class="chip" data-view="month">Month</button>
+          <button class="chip" data-view="year">Year</button>
+          <button class="chip" id="calToday">Today</button>
+        </div>
         <h3 style="font-size:14px;color:var(--text-muted);margin:8px 0 10px" id="agendaDateLabel">Selected Day</h3>
         <div id="agendaList"></div>
       </section>
@@ -1339,6 +1365,8 @@
           <button class="accent-dot active" data-accent="ocean" style="background:#64b5f6"></button>
           <button class="accent-dot" data-accent="lavender" style="background:#b39ddb"></button>
           <button class="accent-dot" data-accent="sunset" style="background:#ff8a65"></button>
+          <button class="accent-dot custom" data-accent="custom" title="Custom colour" aria-label="Custom colour"></button>
+          <input type="color" id="accentCustom" value="#e91e63" hidden />
         </div>
       </div>
 
@@ -1358,7 +1386,8 @@
         <label class="switch"><input type="checkbox" id="setLive" /><span class="slider"></span></label>
       </div>
 
-      <div style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:12px">Notey build 15 · English</div>
+      <button class="btn-primary" id="btnUpdate" style="margin-top:12px">Check for updates</button>
+      <div style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:12px">Notey build 16 · English</div>
     </div>
   </div>
 

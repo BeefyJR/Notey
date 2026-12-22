@@ -5,7 +5,9 @@ const EVENT_TYPES = NOTEY_EVENT_TYPES; // defined in summary.js (shared with the
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+let updateReady = false;
 if ('serviceWorker' in navigator) {
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { updateReady = true; });
   window.addEventListener('load', async () => {
     try {
       swRegistration = await navigator.serviceWorker.register('./sw.js');
@@ -19,7 +21,7 @@ if ('serviceWorker' in navigator) {
     if (!m) return;
     if (m.type === 'PENDING') applyPending(m.doneIds || [], m.fired || []);
     else if (m.type === 'COMPLETE_TASK') applyPending([m.id], []);
-    else if (m.type === 'UPDATE_READY') showToast('Update downloaded. It applies next time you open Notey.');
+    else if (m.type === 'UPDATE_READY') (updateReady = true), showToast('Update downloaded. Apply it in Settings.');
   });
 }
 
@@ -174,6 +176,13 @@ function getContrastColor(hex) {
 function applyTheme() {
   document.documentElement.setAttribute('data-theme', state.settings.dark ? 'dark' : 'light');
   document.documentElement.setAttribute('data-accent', state.settings.accent || 'ocean');
+  const rs = document.documentElement.style, c = state.settings.accentCustom || '#e91e63';
+  if (state.settings.accent === 'custom') {
+    rs.setProperty('--accent', c);
+    rs.setProperty('--accent-soft', c + '33');
+    rs.setProperty('--on-accent', getContrastColor(c));
+  } else ['--accent', '--accent-soft', '--on-accent'].forEach(p => rs.removeProperty(p));
+  document.getElementById('accentCustom').value = c;
   document.getElementById('setDarkMode').checked = !!state.settings.dark;
   document.getElementById('setNotifications').checked = !!state.settings.notifications;
   document.documentElement.classList.toggle('fx-live', !!state.settings.live);
@@ -740,10 +749,25 @@ function askConfirm(title, text, okLabel = 'Delete') {
   });
 }
 
-function openTaskModal(folderId = '') {
+let editTaskId = null, editEventId = null, calView = 'day';
+const el = (id) => document.getElementById(id);
+
+function setModalMode(modal, title, button) {
+  document.querySelector(`#${modal} .modal-title span`).textContent = title;
+  document.querySelector(`#${modal} .btn-primary`).textContent = button;
+}
+
+function openTaskModal(folderId = '', task = null) {
+  if (task || editTaskId) {
+    el('taskTitleInput').value = task ? task.title : '';
+    el('taskPriorityInput').value = task?.priority || 'medium';
+    el('taskTimeInput').value = task?.time || '';
+  }
+  editTaskId = task ? task.id : null;
+  setModalMode('taskModal', task ? 'Edit Task' : 'New Task', task ? 'Save Changes' : 'Save Task');
   populateTaskFolderSelect();
   document.getElementById('taskFolderInput').value = folderId || '';
-  document.getElementById('taskDateInput').value = toDateStr(new Date());
+  document.getElementById('taskDateInput').value = task ? (task.date || '') : toDateStr(new Date());
   document.getElementById('taskModal').classList.add('open');
 }
 
@@ -1041,54 +1065,110 @@ function renderCalendar() {
 
   const grid = document.getElementById('calGrid');
   grid.innerHTML = html;
+  renderAgenda();
+}
+
+const pen = (kind, id) => `<button class="icon-btn" data-edit="${kind}" data-id="${id}" aria-label="Edit"><span class="material-symbols-rounded">edit</span></button>`;
+
+// One pass over everything, keeping the dates that start with `prefix` (day, month or year).
+function agendaRows(prefix) {
+  const year = prefix.slice(0, 4), rows = [];
+  const add = (date, order, time, title, sub, buttons) => {
+    if (!date || !date.startsWith(prefix)) return;
+    const when = calView === 'day' ? '' : new Date(date + 'T00:00').toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' }) + ' • ';
+    rows.push({ date, key: date + order + (time || ''), html: `
+      <div class="agenda-item">
+        <div ${calView === 'day' ? '' : `data-go="${date}"`}>
+          <strong>${title}</strong>
+          <div style="font-size:12px;color:var(--text-muted)">${when}${sub}</div>
+        </div>${buttons}
+      </div>` });
+  };
+  state.events.forEach(e => {
+    let date = e.date;
+    if (e.repeat === 'yearly') {
+      date = year + e.date.slice(4);
+      if (!NoteySummary.occursOn(e, date)) date = year + '-02-28';
+    }
+    const meta = EVENT_TYPES[e.type] || EVENT_TYPES.event;
+    add(date, 0, e.time, `${meta.icon} ${escapeHtml(e.title)}`,
+      `${meta.label}${e.born ? ' • ' + (Number(year) - e.born) + ' years' : ''} • 🕒 ${e.time}${e.reminder !== 'none' ? ' • 🔔' : ''}`,
+      pen('event', e.id) + `<button class="icon-btn" data-del-ev="${e.id}" aria-label="Delete"><span class="material-symbols-rounded">delete</span></button>`);
+  });
+  state.taskFolders.forEach(f => add(f.date, 1, f.time, `📁 ${escapeHtml(f.name)}`,
+    `Folder deadline${f.time ? ' • ' + f.time : ''}`, pen('folder', f.id)));
+  state.tasks.forEach(t => add(t.date, 2, t.time, escapeHtml(t.title),
+    `Task${t.time ? ' • ' + t.time : ''} • ${t.done ? 'Done' : 'Pending'}`, pen('task', t.id)));
+  return rows.sort((a, b) => a.key.localeCompare(b.key));
+}
+
+function renderAgenda() {
+  const y = calDate.getFullYear(), m = calDate.getMonth();
+  const isYear = calView === 'year';
+  el('calGrid').style.display = isYear ? 'none' : '';
+  if (isYear) el('calMonthLabel').textContent = y;
+  document.querySelectorAll('#calBar [data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === calView));
+  const monthName = (i) => new Date(y, i, 1).toLocaleDateString('en-US', { month: 'long' });
   const [sy, sm, sd] = selectedDateStr.split('-').map(Number);
-  document.getElementById('agendaDateLabel').textContent = new Date(sy, sm - 1, sd).toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' });
-  const evs = state.events.filter(e => NoteySummary.occursOn(e, selectedDateStr));
-  const tks = state.tasks.filter(t => t.date === selectedDateStr);
-  const fls = state.taskFolders.filter(f => f.date === selectedDateStr);
-  const agenda = document.getElementById('agendaList');
+  el('agendaDateLabel').textContent = isYear ? `Everything in ${y}`
+    : calView === 'month' ? `${monthName(m)} ${y}`
+    : new Date(sy, sm - 1, sd).toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' });
+  const rows = agendaRows(isYear ? `${y}-` : calView === 'month' ? `${y}-${String(m + 1).padStart(2, '0')}-` : selectedDateStr);
+  let month = '';
+  el('agendaList').innerHTML = rows.map(r => {
+    const mm = r.date.slice(5, 7);
+    const head = isYear && mm !== month ? `<h4 class="cal-group">${monthName(Number(mm) - 1)}</h4>` : '';
+    month = mm;
+    return head + r.html;
+  }).join('') || `<div class="empty-state" style="padding:24px 0">${emptyIcon('event')}Nothing scheduled for this ${calView}.</div>`;
+}
 
-  if (!evs.length && !tks.length && !fls.length) {
-    agenda.innerHTML = `<div class="empty-state" style="padding:24px 0">${emptyIcon('event')}Nothing scheduled for this day.</div>`;
-    return;
+function openEventModal(ev = null) {
+  if (ev || editEventId) {
+    el('eventTitleInput').value = ev ? ev.title : '';
+    el('eventTimeInput').value = ev?.time || '09:00';
+    el('eventReminderInput').value = ev ? ev.reminder : '0';
   }
-
-  agenda.innerHTML = [
-    ...evs.map(e => {
-      const meta = EVENT_TYPES[e.type] || EVENT_TYPES.event;
-      return `
-      <div class="agenda-item">
-        <div>
-          <strong>${meta.icon} ${escapeHtml(e.title)}</strong>
-          <div style="font-size:12px;color:var(--text-muted)">${meta.label}${e.born ? ' • ' + (Number(selectedDateStr.slice(0, 4)) - e.born) + ' years' : ''} • 🕒 ${e.time}${e.reminder !== 'none' ? ' • 🔔' : ''}</div>
-        </div>
-        <button class="icon-btn" data-del-ev="${e.id}" style="width:32px;height:32px"><span class="material-symbols-rounded" style="font-size:18px;color:var(--text-muted)">delete</span></button>
-      </div>`;
-    }),
-    ...fls.map(f => `
-      <div class="agenda-item">
-        <div>
-          <strong>📁 ${escapeHtml(f.name)}</strong>
-          <div style="font-size:12px;color:var(--text-muted)">Folder deadline${f.time ? ' • ' + f.time : ''}</div>
-        </div>
-      </div>`),
-    ...tks.map(t => `
-      <div class="agenda-item">
-        <div>
-          <strong>${escapeHtml(t.title)}</strong>
-          <div style="font-size:12px;color:var(--text-muted)">Task${t.time ? ' • ' + t.time : ''} • ${t.done ? 'Done' : 'Pending'}</div>
-        </div>
-      </div>`)
-  ].join('');
-
+  editEventId = ev ? ev.id : null;
+  el('eventTypeInput').value = ev?.type || 'event';
+  el('eventDateInput').value = ev ? ev.date : selectedDateStr;
+  setModalMode('eventModal', ev ? 'Edit Event' : 'New Calendar Event', ev ? 'Save Changes' : 'Save Event');
+  el('eventModal').classList.add('open');
 }
 
 function initCalendarClicks() {
+  el('calBar').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'calToday') {
+      const now = new Date();
+      calDate = new Date(now.getFullYear(), now.getMonth(), 1);
+      selectedDateStr = toDateStr(now);
+      calView = 'day';
+    } else calView = b.dataset.view;
+    renderCalendar();
+  });
   document.getElementById('calGrid').addEventListener('click', (e) => {
     const day = e.target.closest('.cal-day[data-ds]');
-    if (day) { selectedDateStr = day.dataset.ds; renderCalendar(); }
+    if (day) { calView = 'day'; selectedDateStr = day.dataset.ds; renderCalendar(); }
   });
   document.getElementById('agendaList').addEventListener('click', (e) => {
+    const edit = e.target.closest('[data-edit]');
+    if (edit) {
+      const { edit: kind, id } = edit.dataset;
+      if (kind === 'event') openEventModal(state.events.find(x => x.id === id));
+      else if (kind === 'folder') openFolderModal('tasks', id);
+      else { const t = state.tasks.find(x => x.id === id); openTaskModal(t.folderId, t); }
+      return;
+    }
+    const go = e.target.closest('[data-go]');
+    if (go) {
+      selectedDateStr = go.dataset.go;
+      const [y, m] = selectedDateStr.split('-').map(Number);
+      calDate = new Date(y, m - 1, 1);
+      calView = 'day';
+      return renderCalendar();
+    }
     const del = e.target.closest('[data-del-ev]');
     if (!del) return;
     state.events = state.events.filter(x => x.id !== del.dataset.delEv);
@@ -1588,9 +1668,7 @@ document.addEventListener('DOMContentLoaded', () => {
     else if (activeTab === 'tasks') {
       openTaskModal('');
     } else {
-      document.getElementById('eventDateInput').value = selectedDateStr;
-      document.getElementById('eventTypeInput').value = 'event';
-      document.getElementById('eventModal').classList.add('open');
+      openEventModal();
     }
   });
 
@@ -1602,6 +1680,34 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('selAll').addEventListener('click', selectAllToggle);
   document.getElementById('selDelete').addEventListener('click', deleteSelected);
   document.getElementById('btnSelect').style.display = activeTab === 'calendar' ? 'none' : '';
+
+  el('accentCustom').addEventListener('input', (e) => {
+    state.settings.accent = 'custom';
+    state.settings.accentCustom = e.target.value;
+    applyTheme();
+  });
+  el('accentCustom').addEventListener('change', () => saveState());
+
+  el('btnUpdate').addEventListener('click', async () => {
+    const btn = el('btnUpdate');
+    const done = (msg) => { btn.disabled = false; btn.textContent = 'Check for updates'; if (msg) showToast(msg); };
+    if (updateReady) return location.reload();
+    btn.disabled = true; btn.textContent = 'Checking…';
+    try {
+      const reg = swRegistration || await navigator.serviceWorker.getRegistration();
+      if (!reg) return done('Updates are not available here');
+      await reg.update();
+      const w = reg.installing || reg.waiting;
+      if (!w) return updateReady ? location.reload() : done('You have the latest version');
+      btn.textContent = 'Updating…';
+      const check = () => {
+        if (w.state === 'activated') location.reload();
+        else if (w.state === 'redundant') done('Update failed. Try again.');
+      };
+      w.addEventListener('statechange', check);
+      check();
+    } catch { done('Could not check. Are you online?'); }
+  });
 
   document.getElementById('setLive').addEventListener('change', (e) => {
     state.settings.live = e.target.checked; saveState(); applyTheme();
@@ -1631,7 +1737,7 @@ document.addEventListener('DOMContentLoaded', () => {
         state.taskFolders.push({ id: 'tf' + Date.now(), name, collapsed: false, date, time });
       }
       editingTaskFolderId = null;
-      saveState(); renderTasks(); syncReminders();
+      saveState(); renderTasks(); renderCalendar(); syncReminders();
     }
     document.getElementById('folderModal').classList.remove('open');
   });
@@ -1648,22 +1754,23 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btnSaveTask').addEventListener('click', () => {
     const title = document.getElementById('taskTitleInput').value.trim();
     if (!title) return showToast('Enter a task title');
-    state.tasks.unshift({
-      id: 't' + Date.now(),
+    const data = {
       title,
       folderId: document.getElementById('taskFolderInput').value || '',
       priority: document.getElementById('taskPriorityInput').value,
       date: document.getElementById('taskDateInput').value,
-      time: document.getElementById('taskTimeInput').value,
-      done: false
-    });
+      time: document.getElementById('taskTimeInput').value
+    };
+    const old = state.tasks.find(x => x.id === editTaskId);
+    if (old) Object.assign(old, data);
+    else state.tasks.unshift({ id: 't' + Date.now(), ...data, done: false });
     document.getElementById('taskTitleInput').value = '';
     document.getElementById('taskModal').classList.remove('open');
-    saveState(); renderTasks(); syncReminders();
+    saveState(); renderTasks(); renderCalendar(); syncReminders();
   });
 
-  document.getElementById('calPrev').addEventListener('click', () => { calDate.setMonth(calDate.getMonth() - 1); renderCalendar(); });
-  document.getElementById('calNext').addEventListener('click', () => { calDate.setMonth(calDate.getMonth() + 1); renderCalendar(); });
+  document.getElementById('calPrev').addEventListener('click', () => { calDate = new Date(calDate.getFullYear(), calDate.getMonth() - (calView === 'year' ? 12 : 1), 1); renderCalendar(); });
+  document.getElementById('calNext').addEventListener('click', () => { calDate = new Date(calDate.getFullYear(), calDate.getMonth() + (calView === 'year' ? 12 : 1), 1); renderCalendar(); });
 
   document.getElementById('calMonthBtn').addEventListener('click', () => {
     pickerYear = calDate.getFullYear();
@@ -1678,14 +1785,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const date = document.getElementById('eventDateInput').value;
     const type = document.getElementById('eventTypeInput').value;
     if (!title || !date) return showToast('Enter event title and date');
-    state.events.push({
-      id: 'e' + Date.now(),
+    const old = state.events.find(x => x.id === editEventId);
+    const data = {
       type,
       title,
       date,
       time: document.getElementById('eventTimeInput').value || '09:00',
-      reminder: document.getElementById('eventReminderInput').value
-    });
+      reminder: document.getElementById('eventReminderInput').value || old?.reminder || 'none'
+    };
+    if (old) {
+      if (old.born && date !== old.date) data.born = Number(date.slice(0, 4));
+      Object.assign(old, data);
+    } else state.events.push({ id: 'e' + Date.now(), ...data });
     document.getElementById('eventTitleInput').value = '';
     document.getElementById('eventModal').classList.remove('open');
     saveState(); renderCalendar(); syncReminders();
@@ -1708,6 +1819,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.querySelectorAll('#accentDots .accent-dot').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (btn.dataset.accent === 'custom') document.getElementById('accentCustom').click();
       state.settings.accent = btn.dataset.accent; saveState(); applyTheme();
     });
   });

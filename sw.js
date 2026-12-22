@@ -1,6 +1,6 @@
 importScripts('./summary.js');
 
-const CACHE_NAME = 'notey-cache-v31';
+const CACHE_NAME = 'notey-cache-v32';
 const DATA_CACHE = 'notey-data';          // never wiped on update: holds the notification snapshot
 const DATA_KEY = './__notey_data.json';
 const OLD_STATIC_TAG = 'notey-static-summary';   // removed feature: close any leftover one
