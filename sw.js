@@ -1,58 +1,42 @@
 importScripts('./summary.js');
 
-const CACHE_NAME = 'notey-cache-v26';
+const CACHE_NAME = 'notey-cache-v27';
 const DATA_CACHE = 'notey-data';          // never wiped on update: holds the notification snapshot
 const DATA_KEY = './__notey_data.json';
 const OLD_STATIC_TAG = 'notey-static-summary';   // removed feature: close any leftover one
 const LATE_WINDOW = 12 * 3600 * 1000;     // still fire a reminder up to 12 h after it was due
-const ASSETS = ['./', './index.html', './manifest.json', './summary.js', './birthdays.js', './whiteboard.js', './icon-192.png', './icon-512.png', './icon-badge.png'];
+const ASSETS = ['./', './index.html', './manifest.json', './app.js', './summary.js', './birthdays.js', './whiteboard.js', './icon-192.png', './icon-512.png', './icon-badge.png',
+  './fonts/icons.woff2', './fonts/inter-latin.woff2', './fonts/inter-latin-ext.woff2'];
 
-/* ---------- install / update ---------- */
+/* ---------- install / update ----------
+   Everything is cached up front and served straight from the cache: instant, offline, and no network work on launch.
+   IMPORTANT: bump CACHE_NAME whenever you change any file, otherwise phones keep the old version. */
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => Promise.all(ASSETS.map((a) => cache.add(a).catch(() => {}))))
-  );
+  // all or nothing, bypassing the HTTP cache, so versions never get mixed
+  event.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS.map((a) => new Request(a, { cache: 'reload' })))));
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== DATA_CACHE).map((k) => caches.delete(k)))
-    )
-  );
-  event.waitUntil(clearOldStatic());
-  self.clients.claim();
+  event.waitUntil((async () => {
+    const old = (await caches.keys()).filter((k) => k !== CACHE_NAME && k !== DATA_CACHE);
+    await Promise.all(old.map((k) => caches.delete(k)));
+    await clearOldStatic();
+    await self.clients.claim();
+    if (old.length) await broadcast({ type: 'UPDATE_READY' });
+  })());
 });
 
-/* Stale-while-revalidate for our own files: the app opens instantly from cache, and a fresh copy is fetched in
-   the background for next time. If index.html changed, the page is told so it can show a small toast. */
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-  const url = new URL(event.request.url);
-  if (url.origin === self.location.origin) {
-    event.respondWith((async () => {
-      const cache = await caches.open(CACHE_NAME);
-      const cached = await cache.match(event.request, { ignoreSearch: true });
-      const isDoc = event.request.mode === 'navigate' || /\/(index\.html)?$/.test(url.pathname);
-      const refresh = fetch(event.request).then(async (res) => {
-        if (res && res.ok) {
-          if (cached && isDoc) {
-            try {
-              const [a, b] = await Promise.all([cached.clone().text(), res.clone().text()]);
-              if (a !== b) broadcast({ type: 'UPDATE_READY' });
-            } catch {}
-          }
-          await cache.put(event.request, res.clone());
-        }
-        return res;
-      }).catch(() => null);
-      if (cached) { event.waitUntil(refresh); return cached; }
-      return (await refresh) || (await cache.match('./index.html')) || Response.error();
-    })());
-  } else {
-    event.respondWith(caches.match(event.request).then((c) => c || fetch(event.request)));
-  }
+  const req = event.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(req, { ignoreSearch: true });
+    if (cached) return cached;
+    try { return await fetch(req); }
+    catch { return (req.mode === 'navigate' && await cache.match('./index.html')) || Response.error(); }
+  })());
 });
 
 /* ---------- stored snapshot of the app data ---------- */

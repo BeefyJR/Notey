@@ -119,7 +119,7 @@
   let recent = [];
   try { recent = JSON.parse(localStorage.getItem('notey_wb_recent') || '[]').slice(0, 10); } catch {}
   const pointers = new Map();
-  let base = null, raf = 0;
+  let base = null, spare = null, raf = 0;
 
   const ink = (c) => c === 'auto' ? (light ? '#111111' : '#ffffff') : c;
   const world = (e) => [(e.clientX - cam.x) / cam.z, (e.clientY - cam.y) / cam.z];
@@ -274,8 +274,8 @@
   function makeBase(except) {
     const d = sizeCanvas();
     const main = ctx;
-    base = document.createElement('canvas');
-    base.width = cv.width; base.height = cv.height;
+    base = spare || (spare = document.createElement('canvas'));   // reuse: allocating a screen-sized bitmap per stroke is slow
+    base.width = cv.width; base.height = cv.height;                // (also clears it)
     ctx = base.getContext('2d');
     ctx.setTransform(d * cam.z, 0, 0, d * cam.z, d * cam.x, d * cam.y);
     items.forEach(o => { if (o !== except && (!editor || editor.obj !== o)) paint(o); });
@@ -525,7 +525,7 @@
     renderNotes();
   }
 
-  function close() { commitText(); save(); note = items = null; base = null; cache.clear(); root.classList.remove('open'); }
+  function close() { commitText(); save(); note = items = null; base = spare = null; cache.clear(); root.classList.remove('open'); }
 
   function sheet(html, onPick) {
     const d = document.createElement('div');
