@@ -1343,7 +1343,14 @@
           <option value="15">15 min before</option>
           <option value="30">30 min before</option>
           <option value="60">1 hour before</option>
+          <option value="1440">1 day before</option>
+          <option value="2880">2 days before</option>
+          <option value="4320">3 days before</option>
+          <option value="10080">1 week before</option>
+          <option value="20160">2 weeks before</option>
+          <option value="custom">Custom…</option>
         </select>
+        <div id="customReminder" hidden><div style="display:flex;gap:8px;margin-top:8px"><input type="number" id="customNum" min="1" value="5" inputmode="numeric" aria-label="Amount" /><select id="customUnit" aria-label="Unit"><option value="1">minutes before</option><option value="60">hours before</option><option value="1440" selected>days before</option><option value="10080">weeks before</option></select></div></div>
       </div>
       <button class="btn-primary" id="btnSaveEvent">Save Event</button>
       <button class="btn-secondary" id="btnDelEvent" style="width:100%;margin-top:10px;color:var(--danger)" hidden>Delete event</button>
@@ -1452,7 +1459,7 @@
 
       <div style="display:flex;gap:10px;margin-top:12px"><button class="btn-secondary" id="btnBackup" style="flex:1">Back up</button><button class="btn-secondary" id="btnRestore" style="flex:1">Restore</button><input type="file" id="restoreFile" accept=".json,application/json" hidden /></div>
       <button class="btn-primary" id="btnUpdate" style="margin-top:12px">Check for updates</button>
-      <div style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:12px">Notey build 25 · English</div>
+      <div style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:12px">Notey build 26 · English</div>
     </div>
   </div>
 

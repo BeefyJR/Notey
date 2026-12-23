@@ -311,3 +311,21 @@
   $('speakCancel').addEventListener('click', stop);
   $('speakModal').addEventListener('click', (e) => { if (e.target.id === 'speakModal') stop(); });
 })();
+
+/* Event reminders: days before, or any custom amount. Stored as minutes, like the built-in choices. */
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const sel = $('eventReminderInput'), row = $('customReminder'), num = $('customNum'), unit = $('customUnit');
+  const label = (min) => {
+    const [size, word] = [[10080, 'week'], [1440, 'day'], [60, 'hour'], [1, 'minute']].find(([s]) => min % s === 0);
+    return `${min / size} ${word}${min / size === 1 ? '' : 's'} before`;
+  };
+  window.setReminder = (v) => {
+    if (v !== 'none' && ![...sel.options].some((o) => o.value === String(v))) sel.add(new Option(label(Number(v)), v), sel.querySelector('[value=custom]'));
+    sel.value = v; row.hidden = true;
+  };
+  sel.addEventListener('change', () => { row.hidden = sel.value !== 'custom'; if (!row.hidden) num.focus(); });
+  $('btnSaveEvent').addEventListener('click', () => {
+    if (sel.value === 'custom') setReminder(String(Math.max(1, Math.round(Number(num.value) || 1)) * Number(unit.value)));
+  }, true);
+})();

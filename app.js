@@ -1163,7 +1163,7 @@ function openEventModal(ev = null) {
   if (ev || editEventId) {
     el('eventTitleInput').value = ev ? ev.title : '';
     el('eventTimeInput').value = ev?.time || '09:00';
-    el('eventReminderInput').value = ev ? ev.reminder : '0';
+    window.setReminder(ev ? ev.reminder : '0');
   }
   editEventId = ev ? ev.id : null;
   el('eventTypeInput').value = ev?.type || 'event';
@@ -1245,7 +1245,7 @@ function initCalendarClicks() {
   el('calSelEdit').addEventListener('click', () => {
     const keep = '<option value="">Keep as is</option>';
     el('bulkType').innerHTML = keep + el('eventTypeInput').innerHTML.replace(/ selected(="")?/g, '');
-    el('bulkReminder').innerHTML = keep + el('eventReminderInput').innerHTML.replace(/ selected(="")?/g, '');
+    el('bulkReminder').innerHTML = keep + el('eventReminderInput').innerHTML.replace(/ selected(="")?/g, '').replace(/<option value="custom">[^<]*<\/option>/, '');
     el('bulkDate').value = el('bulkTime').value = '';
     el('bulkModal').classList.add('open');
   });
