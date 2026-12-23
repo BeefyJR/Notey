@@ -3,6 +3,7 @@
   "short_name": "Notey",
   "description": "Offline-capable Notes, Tasks with tree folders, and Calendar PWA.",
   "start_url": "./index.html",
+  "share_target": { "action": "./index.html", "method": "GET", "params": { "title": "title", "text": "text", "url": "url" } },
   "scope": "./",
   "display": "standalone",
   "background_color": "#b0d5e7",

@@ -41,5 +41,27 @@
     return [inYear(e, y), inYear(e, y + 1)];
   };
 
-  root.NoteySummary = { when, occursOn, dates };
+  // Lines for the pinned notification: overdue tasks, then the next 7 days, then undated tasks.
+  // Real dates rather than "Today", because the notification may not be refreshed at midnight.
+  function week(tasks, events, nowMs) {
+    const now = new Date(nowMs || Date.now());
+    const today = dStr(now);
+    const end = dStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 6));
+    const day = (ds) => {
+      const [y, m, d] = ds.split('-').map(Number);
+      return new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+    };
+    const open = tasks.filter((t) => !t.done);
+    const items = [];
+    for (const t of open) if (t.date && t.date <= end) {
+      items.push({ key: t.date + (t.time || '99:99'), text: `${t.date < today ? '⚠ ' : '☐ '}${day(t.date)}${t.time ? ' ' + t.time : ''} · ${t.title}` });
+    }
+    for (const e of events) for (const ds of (e.date ? dates(e) : [])) if (ds >= today && ds <= end) {
+      items.push({ key: ds + (e.time || '00:00'), text: `• ${day(ds)}${e.time ? ' ' + e.time : ''} · ${e.title}` });
+    }
+    items.sort((a, b) => a.key.localeCompare(b.key));
+    return [...items.map((i) => i.text), ...open.filter((t) => !t.date).map((t) => '☐ ' + t.title)];
+  }
+
+  root.NoteySummary = { when, occursOn, dates, week };
 })(typeof self !== 'undefined' ? self : this);

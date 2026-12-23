@@ -19,6 +19,9 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (event) => {
     const m = event.data;
     if (!m) return;
+    if (m.type === 'UNPINNED' || (m.type === 'PENDING' && m.unpinned)) {
+      state.settings.pinned = false; saveState(); applyTheme(); syncBackgroundRefresh();
+    }
     if (m.type === 'PENDING') applyPending(m.doneIds || [], m.fired || []);
     else if (m.type === 'COMPLETE_TASK') applyPending([m.id], []);
     else if (m.type === 'UPDATE_READY') (updateReady = true), showToast('Update downloaded. Apply it in Settings.');
@@ -61,6 +64,8 @@ const defaultState = {
     accent: 'ocean',
     accentV2: true,
     notifications: false,
+    pinned: false,
+    keepRatio: false,
     live: false
   }
 };
@@ -187,6 +192,7 @@ function applyTheme() {
   document.getElementById('setNotifications').checked = !!state.settings.notifications;
   document.documentElement.classList.toggle('fx-live', !!state.settings.live);
   document.getElementById('setLive').checked = !!state.settings.live;
+  document.getElementById('setPinned').checked = !!state.settings.pinned;
   document.querySelector('meta[name="theme-color"]').content = state.settings.dark ? '#000000' : '#f4f4f7';
   document.querySelectorAll('#accentDots .accent-dot').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.accent === state.settings.accent);
@@ -216,15 +222,17 @@ async function postToSW(msg) {
 
 // Mirror the data the service worker needs, so it can keep the notification fresh while the app is closed.
 let lastSyncJson = '';
-function syncToSW(force = false) {
+function syncToSW(force = false, pinReset = false) {
   const msg = {
     type: 'SYNC_DATA',
     tasks: deadlineItems().map(t => ({ id: t.id, title: t.title, date: t.date || '', time: t.time || '', done: !!t.done })),
     events: state.events.map(e => ({ id: e.id, repeat: e.repeat, type: e.type, title: e.title, date: e.date, time: e.time || '', reminder: e.reminder })),
     fired: state.firedReminders.slice(-400),
     settings: {
-      notifications: !!state.settings.notifications
+      notifications: !!state.settings.notifications,
+      pinned: !!state.settings.pinned
     },
+    pinReset,
     force
   };
   const json = JSON.stringify({ ...msg, force: false });
@@ -261,7 +269,7 @@ async function syncBackgroundRefresh() {
   try {
     const reg = swRegistration || (await navigator.serviceWorker.ready);
     if (!reg || !('periodicSync' in reg)) return;
-    const wanted = state.settings.notifications;
+    const wanted = state.settings.notifications || state.settings.pinned;
     if (wanted) {
       const st = await navigator.permissions.query({ name: 'periodic-background-sync' });
       if (st.state === 'granted') await reg.periodicSync.register('notey-refresh', { minInterval: 60 * 60 * 1000 });
@@ -552,7 +560,7 @@ async function deleteSelected() {
   const n = selected.size;
   if (!n) return showToast('Nothing selected');
   if (activeTab === 'notes') {
-    const ok = await askConfirm(`Delete ${n} note${n > 1 ? 's' : ''}?`, 'They will be permanently deleted.');
+    const ok = await askConfirm(`Delete ${n} note${n > 1 ? 's' : ''}?`, 'They will move to Trash.');
     if (!ok) return;
     state.notes = state.notes.filter(x => !selected.has(x.id));
     saveState(); exitSelect(); renderNotes();
@@ -587,7 +595,14 @@ function renderSingleTaskHtml(t, isTreeChild = false) {
           ${t.date ? `<span class="meta-item${!t.done && t.date < toDateStr(new Date()) ? ' overdue' : ''}"><span class="material-symbols-rounded">event</span>${NoteySummary.when(t.date, '')}</span>` : ''}
           ${t.time ? `<span class="meta-item"><span class="material-symbols-rounded">schedule</span>${t.time}</span>` : ''}
         </div>
+        ${t.sub?.length ? `<button class="sub-head" data-subopen="${t.id}" aria-expanded="${!t.subHide}">
+          <span class="sub-bar"><i style="width:${100 * t.sub.filter(s => s.done).length / t.sub.length}%"></i></span>
+          ${t.sub.filter(s => s.done).length} of ${t.sub.length} subtasks ${t.subHide ? '▸' : '▾'}</button>
+        ${t.subHide ? '' : `<div class="sub-list">${t.sub.map((s, i) => `<button class="sub-row${s.done ? ' on' : ''}" data-sub="${i}" data-id="${t.id}"><span class="sub-dot">${s.done ? '✓' : ''}</span><span>${escapeHtml(s.t)}</span></button>`).join('')}</div>`}` : ''}
       </div>
+      <button class="icon-btn" data-edit-task="${t.id}" aria-label="Edit task" style="width:30px;height:30px">
+        <span class="material-symbols-rounded" style="font-size:18px;color:var(--text-muted)">edit</span>
+      </button>
       <button class="icon-btn" data-del-task="${t.id}" style="width:30px;height:30px">
         <span class="material-symbols-rounded" style="font-size:18px;color:var(--text-muted)">delete</span>
       </button>
@@ -767,6 +782,9 @@ function openTaskModal(folderId = '', task = null) {
     el('taskTimeInput').value = task?.time || '';
   }
   editTaskId = task ? task.id : null;
+  document.getElementById('taskRepeatInput').value = task?.repeat || '';
+  document.getElementById('taskSubInput').value = (task?.sub || []).map(s => s.t).join('\n');
+  window.renderSubs?.();
   setModalMode('taskModal', task ? 'Edit Task' : 'New Task', task ? 'Save Changes' : 'Save Task');
   populateTaskFolderSelect();
   document.getElementById('taskFolderInput').value = folderId || '';
@@ -1203,7 +1221,7 @@ function initCalendarClicks() {
   });
 
   const removeEvents = async (ids, question) => {
-    if (!await askConfirm(question, 'This cannot be undone. Repeating events are removed for every year.')) return false;
+    if (!await askConfirm(question, 'They move to Trash. Repeating events are removed for every year.')) return false;
     state.events = state.events.filter(x => !ids.has(x.id));
     saveState(); syncReminders();
     return true;
@@ -1268,26 +1286,27 @@ function setupBirthdays() {
     const sel = getSelection();
     let show = false;
     if ($('noteEditor').classList.contains('open') && sel.rangeCount && !sel.isCollapsed
-        && squash(body.innerText) && squash(sel.toString()).includes(squash(body.innerText))
         && body.contains(sel.anchorNode)) {
-      parsed = NoteyBirthdays.parseLines(body.innerText);
+      parsed = NoteyBirthdays.parseLines(squash(sel.toString()).includes(squash(body.innerText)) ? body.innerText : sel.toString());
       show = parsed.found.length > 0;
     }
     pop.classList.toggle('show', show);
-    if (show) pop.querySelector('span').textContent = `Add birthdays (${parsed.found.length})`;
+    if (show) pop.querySelector('span').textContent = parsed.found.length > 1 ? `Add events (${parsed.found.length})` : 'Add event';
   });
 
   pop.addEventListener('pointerdown', (e) => e.preventDefault()); // keep the selection
   pop.addEventListener('click', () => {
-    all.value = 'birthday';
+    const guess = (n) => /birthday|b-?day|narodenin/i.test(n) ? 'birthday' : /name ?day|meniny/i.test(n) ? 'nameday'
+      : /anniversary/i.test(n) ? 'anniversary' : /meeting|call/i.test(n) ? 'meeting' : /holiday|vacation/i.test(n) ? 'holiday' : 'event';
     $('bdayList').innerHTML = parsed.found.map((p, i) => `
       <div class="bday-row">
         <input type="checkbox" data-i="${i}" checked />
         <strong>${escapeHtml(p.name)}</strong>
-        <small>${p.d} ${MONTHS_SHORT[p.mo - 1]}${p.y ? ' ' + p.y : ''}</small>
+        <small>${p.d} ${MONTHS_SHORT[p.mo - 1]}${p.y ? ' ' + p.y : ''}${p.time ? ' ' + p.time : ''}</small>
         <select data-type="${i}">${options}</select>
       </div>`).join('');
-    $('bdayList').querySelectorAll('select').forEach(s => { s.value = 'birthday'; });
+    $('bdayList').querySelectorAll('select').forEach(s => { s.value = guess(parsed.found[s.dataset.type].name); });
+    all.value = '';
     $('bdaySkipped').textContent = parsed.skipped.length ? 'Not recognised: ' + parsed.skipped.join(' | ') : '';
     body.blur(); getSelection().removeAllRanges(); pop.classList.remove('show');
     $('bdayModal').classList.add('open');
@@ -1311,7 +1330,7 @@ function setupBirthdays() {
       const date = `${year}-${two(p.mo)}-${two(p.d)}`;
       if (state.events.some(e => e.type === type && e.title === p.name && e.date.slice(5) === date.slice(5))) return;
       state.events.push({
-        id: 'e' + Date.now() + '-' + i, type, title: p.name, date, time: '09:00', reminder: '0',
+        id: 'e' + Date.now() + '-' + i, type, title: p.name, date, time: p.time || '09:00', reminder: '0',
         repeat: yearly ? 'yearly' : '', born: (type === 'birthday' || type === 'anniversary') ? p.y : null
       });
       added++;
@@ -1720,7 +1739,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) autosave();
     if (!document.hidden) {
-      try { pullPending(); checkReminders(); syncReminders(); } catch {}
+      try { pullPending(); checkReminders(); syncToSW(true); } catch {}
     } else {
       try { syncToSW(true); } catch {}   // leaving the app: make sure the pinned notification is fresh
     }
@@ -1831,8 +1850,16 @@ document.addEventListener('DOMContentLoaded', () => {
       folderId: document.getElementById('taskFolderInput').value || '',
       priority: document.getElementById('taskPriorityInput').value,
       date: document.getElementById('taskDateInput').value,
-      time: document.getElementById('taskTimeInput').value
+      time: document.getElementById('taskTimeInput').value,
+      repeat: document.getElementById('taskRepeatInput').value
     };
+    const oldSubs = [...(state.tasks.find(x => x.id === editTaskId)?.sub || [])];
+    data.sub = document.getElementById('taskSubInput').value.split('\n').map(s => s.trim()).filter(Boolean).map(t => {
+      const i = oldSubs.findIndex(s => s.t === t);
+      return { t, done: i >= 0 && oldSubs.splice(i, 1)[0].done };
+    });
+    if (data.repeat && !data.date) data.date = new Date().toLocaleDateString('sv');
+    if (data.date !== state.tasks.find(x => x.id === editTaskId)?.date) data.repeatDay = 0;
     const old = state.tasks.find(x => x.id === editTaskId);
     if (old) Object.assign(old, data);
     else state.tasks.unshift({ id: 't' + Date.now(), ...data, done: false });
@@ -1902,6 +1929,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     state.settings.notifications = e.target.checked; saveState();
     syncToSW(true); syncBackgroundRefresh();
+  });
+
+  document.getElementById('setPinned').addEventListener('change', async (e) => {
+    if (e.target.checked) {
+      const ok = await ensureNotifPermission();
+      if (!ok) { e.target.checked = false; return; }
+    }
+    state.settings.pinned = e.target.checked; saveState();
+    syncToSW(true, true); syncBackgroundRefresh();
   });
 
   document.getElementById('edBack').addEventListener('click', closeNoteEditor);

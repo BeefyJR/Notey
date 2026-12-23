@@ -24,10 +24,12 @@
       const line = raw.replace(/^\s*[•●○▪◦\-–*✓☐→★]+\s*/, '').trim();
       if (!line) continue;
       let hit = null;
-      for (const gap of line.matchAll(/\s*[,:\t]\s*|\s+/g)) {
-        const name = line.slice(0, gap.index).replace(/\s*[-–]$/, '').trim();
-        const date = parseDate(line.slice(gap.index + gap[0].length).replace(/^[-–]\s*/, ''));
-        if (name && date) { hit = { name, ...date }; break; }
+      const tm = line.match(/(?:\s*[,@]\s*|\s+)(?:at\s+)?([01]?\d|2[0-3]):([0-5]\d)$/i);
+      const rest = tm ? line.slice(0, tm.index) : line;
+      for (const gap of rest.matchAll(/\s*[,:\t]\s*|\s+/g)) {
+        const name = rest.slice(0, gap.index).replace(/\s*[-–]$/, '').trim();
+        const date = parseDate(rest.slice(gap.index + gap[0].length).replace(/^[-–]\s*/, ''));
+        if (name && date) { hit = { name, ...date, time: tm ? tm[1].padStart(2, '0') + ':' + tm[2] : '' }; break; }
       }
       if (hit) found.push(hit);
       else skipped.push(line);

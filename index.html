@@ -1038,13 +1038,31 @@
     .agenda-item > div:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .agenda-item .icon-btn { width: 32px; height: 32px; flex: none; color: var(--text-muted); }
     .agenda-item .icon-btn span { font-size: 18px; }
-  </style>
+      #taskModal .modal-sheet{max-height:92vh;overflow-y:auto}
+      .sub-head,.sub-row{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:0}
+    .sub-head{margin-top:10px;font-size:12px;color:var(--text-muted);min-height:28px}
+    .sub-bar{width:64px;height:5px;border-radius:3px;background:var(--glass-field-border);overflow:hidden}
+    .sub-bar i{display:block;height:100%;background:var(--accent)}
+    .sub-list{border-left:2px solid var(--glass-field-border);padding-left:12px}
+    .sub-row{min-height:36px;font-size:14px}
+    .sub-row.on{color:var(--text-muted);text-decoration:line-through}
+    .sub-dot{flex:none;width:18px;height:18px;border-radius:50%;border:2px solid var(--text-muted);display:flex;align-items:center;justify-content:center;font-size:12px}
+    .sub-row.on .sub-dot{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+    .sub-edit{display:flex;align-items:center;gap:10px;padding:4px 0}
+    .sub-edit span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
+    .sub-edit button:disabled{opacity:.25}
+    .sub-edit button{border:0;background:none;color:var(--text-muted);width:36px;height:36px}
+    #undoBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:3500;display:flex;align-items:center;gap:12px;white-space:nowrap;padding:4px 6px 4px 14px;border-radius:20px;font-size:13px;background:var(--glass-sheet-solid);box-shadow:var(--glass-shadow)}
+    #undoBar[hidden]{display:none}
+    #undoBtn{border:0;background:none;color:var(--accent);font:600 13px var(--font);padding:8px 10px}
+</style>
   <link rel="icon" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <script src="./summary.js" defer></script>
   <script src="./birthdays.js" defer></script>
   <script src="./icons.js" defer></script>
   <script src="./app.js" defer></script>
+  <script src="./extras.js" defer></script>
   <script src="./whiteboard.js" defer></script>
 </head>
 <body>
@@ -1053,9 +1071,11 @@
     <header class="topbar">
       <h1 id="pageTitle">Notey</h1>
       <div class="topbar-actions">
+        <button class="icon-btn" id="btnSpeak" title="Speak to add" aria-label="Speak to add"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
         <button class="icon-btn" id="btnSelect" title="Select">
           <span class="material-symbols-rounded">checklist</span>
         </button>
+        <button class="icon-btn" id="btnSearchAll" title="Search everything"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></button>
         <button class="icon-btn" id="btnSettings" title="Settings">
           <span class="material-symbols-rounded">settings</span>
         </button>
@@ -1286,6 +1306,8 @@
       </div>
       <div class="field"><label>Due Date</label><input type="date" id="taskDateInput" /></div>
       <div class="field"><label>Reminder Time (optional)</label><input type="time" id="taskTimeInput" /></div>
+      <div class="field"><label>Repeat</label><select id="taskRepeatInput"><option value="">Never</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></div>
+      <div class="field"><label>Subtasks</label><div id="subList"></div><div style="display:flex;gap:8px"><input type="text" id="subNew" placeholder="Add a subtask" enterkeyhint="done" /><button type="button" class="btn-secondary" id="subAdd" aria-label="Add subtask">＋</button></div><textarea id="taskSubInput" hidden></textarea></div>
       <button class="btn-primary" id="btnSaveTask">Save Task</button>
     </div>
   </div>
@@ -1348,7 +1370,7 @@
   <div class="overlay" id="bdayModal" style="z-index:80">
     <div class="modal-sheet">
       <div class="modal-title">
-        <span>Add birthdays</span>
+        <span>Add events</span>
         <button class="icon-btn" aria-label="Close" data-close="bdayModal"><span class="material-symbols-rounded">close</span></button>
       </div>
       <div class="field"><label>Set all to</label><select id="bdayAll"></select></div>
@@ -1379,6 +1401,7 @@
     <div class="modal-sheet">
       <div class="modal-title">
         <span>Settings</span>
+        <button class="icon-btn" id="btnTrash" aria-label="Trash" title="Trash" style="margin-left:auto;margin-right:6px"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
         <button class="icon-btn" aria-label="Close" data-close="settingsModal"><span class="material-symbols-rounded">close</span></button>
       </div>
 
@@ -1413,16 +1436,40 @@
 
       <div class="setting-row">
         <div class="setting-info">
+          <strong>Pinned notification</strong>
+          <span>Keeps your tasks and events for the next 7 days in the notification shade</span>
+        </div>
+        <label class="switch"><input type="checkbox" id="setPinned" /><span class="slider"></span></label>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-info">
           <strong>Live glass blur</strong>
           <span>Real-time blur behind the tab bar and buttons. Prettier, but heavier on phones</span>
         </div>
         <label class="switch"><input type="checkbox" id="setLive" /><span class="slider"></span></label>
       </div>
 
+      <div style="display:flex;gap:10px;margin-top:12px"><button class="btn-secondary" id="btnBackup" style="flex:1">Back up</button><button class="btn-secondary" id="btnRestore" style="flex:1">Restore</button><input type="file" id="restoreFile" accept=".json,application/json" hidden /></div>
       <button class="btn-primary" id="btnUpdate" style="margin-top:12px">Check for updates</button>
-      <div style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:12px">Notey build 17 · English</div>
+      <div style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:12px">Notey build 24 · English</div>
     </div>
   </div>
+
+  <div class="overlay" id="searchModal"><div class="modal-sheet" style="max-height:85vh;overflow-y:auto">
+    <div class="modal-title"><span>Search everything</span><button class="icon-btn" aria-label="Close" data-close="searchModal"><span class="material-symbols-rounded">close</span></button></div>
+    <div class="field"><input type="text" id="allQuery" placeholder="Notes, tasks, events" /></div><div id="allResults"></div>
+  </div></div>
+
+  <div class="overlay" id="trashModal"><div class="modal-sheet" style="max-height:85vh;overflow-y:auto">
+    <div class="modal-title"><span>Trash (30 days)</span><button class="icon-btn" aria-label="Close" data-close="trashModal"><span class="material-symbols-rounded">close</span></button></div><div id="trashList"></div>
+  </div></div>
+  <div id="undoBar" hidden><span id="undoText"></span><button id="undoBtn">Undo</button></div>
+
+  <div class="overlay" id="speakModal"><div class="modal-sheet" style="text-align:center">
+    <div class="modal-title"><span>Listening…</span><button class="btn-secondary" id="speakLang" aria-label="Speech language">SK</button></div>
+    <p>Say a name with a date and time</p><button class="btn-secondary" id="speakCancel" style="width:100%">Cancel</button>
+  </div></div>
 
   <div id="toast"></div>
 

@@ -115,6 +115,16 @@
   const cache = new Map();
   let note, items, cam, light, tool = 'pen', color = 'auto', fcolor = 'auto', tgt = 1, brush = 'marker', size = 4, filled = false;
   let popup = null, font = 'Sans', bold = false, alpha = 1, zoomOut = false, sel = null, drag = null, pinch = null, editor = null, past = [], future = [], timer;
+  const locked = () => !!state.settings.keepRatio;
+  // Shift-drag behaviour: equal width and height; lines and arrows snap to 45° steps.
+  const constrain = (s, dx, dy) => {
+    if (s === 'line' || s === 'arrow') {
+      const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4, l = Math.hypot(dx, dy);
+      return [l * Math.cos(a), l * Math.sin(a)];
+    }
+    const m = Math.max(Math.abs(dx), Math.abs(dy));
+    return [dx < 0 ? -m : m, dy < 0 ? -m : m];
+  };
   let recent = [];
   try { recent = JSON.parse(localStorage.getItem('notey_wb_recent') || '[]').slice(0, 10); } catch {}
   const pointers = new Map();
@@ -288,6 +298,7 @@
   });
 
   const rng = (k, label, min, max, v, unit = '') => `<div class="rg"><span>${label}</span><input type="range" data-i="${k}" min="${min}" max="${max}" value="${Math.round(v)}"><b class="v" data-u="${unit}">${Math.round(v)}${unit}</b><button class="rs" data-reset="${k}" title="Reset to default">${icon('restart_alt')}</button></div>`;
+  const ratioRow = () => `<div class="wbrow seg"><button data-a="ratio" class="${locked() ? 'on' : ''}" aria-pressed="${locked()}">${icon(locked() ? 'check_box' : 'check_box_outline_blank')}Keep proportions</button></div>`;
   const DEFAULTS = { size: 4, al: 100, tsize: 24, rot: 0 };
   const fontRow = (f, b) => `<div class="wbrow">${Object.keys(FONTS).map(n => `<button data-a="f:${n}" class="${n === f ? 'on' : ''}" style="font-family:${FONTS[n]};padding:0 12px">${n}</button>`).join('')}<button data-a="bold" class="${b ? 'on' : ''}"><b>B</b></button></div>`;
   const seg = (on, a, b) => `<div class="wbrow seg"><button data-a="fillOff" class="${on ? '' : 'on'}">${icon('check_box_outline_blank')}Outline</button><button data-a="fillOn" class="${on ? 'on' : ''}">${icon('square')}Filled</button></div>`;
@@ -299,13 +310,13 @@
     if (sel) {
       let h = '';
       if (sel.t === 'text') h += fontRow(sel.f || 'Sans', sel.b) + rng('tsize', 'Size', 8, 200, sel.size);
-      if (sel.t === 'shape') h += seg(sel.fill);
+      if (sel.t === 'shape') h += seg(sel.fill) + ratioRow();
       h += `<div class="wbrow duo">${rng('rot', 'Rotate', -180, 180, ((((sel.r || 0) * 180 / Math.PI + 180) % 360) + 360) % 360 - 180, '°')}${rng('al', 'Opacity', 10, 100, (sel.al ?? 1) * 100, '%')}</div>`;
       return h;
     }
     if (tool === 'pen' || tool === 'highlighter' || isBrush(tool)) return `<div class="wbrow duo">${rng('size', 'Size', 1, 60, size)}${rng('al', 'Opacity', 10, 100, alpha * 100, '%')}</div>`;
     if (tool === 'eraser') return rng('size', 'Size', 1, 60, size);
-    if (isShape(tool)) return seg(filled) + `<div class="wbrow duo">${rng('size', 'Outline', 1, 40, size)}${rng('al', 'Opacity', 10, 100, alpha * 100, '%')}</div>`;
+    if (isShape(tool)) return seg(filled) + ratioRow() + `<div class="wbrow duo">${rng('size', 'Outline', 1, 40, size)}${rng('al', 'Opacity', 10, 100, alpha * 100, '%')}</div>`;
     if (tool === 'text') return fontRow(font, bold) + rng('size', 'Size', 1, 60, size);
     if (tool === 'zoom') return `<div class="wbrow seg"><button data-a="zin" class="${zoomOut ? '' : 'on'}">${icon('zoom_in')}Zoom in</button><button data-a="zout" class="${zoomOut ? 'on' : ''}">${icon('zoom_out')}Zoom out</button><button data-a="fit">${icon('center_focus_strong')}Fit</button></div>`;
     return '';
@@ -449,7 +460,7 @@
     if (!drag) return;
     const p = world(e), o = drag.o;
     if (drag.kind === 'pan') { cam.x = e.clientX - drag.sx; cam.y = e.clientY - drag.sy; }
-    else if (drag.kind === 'draw') { if (o.t === 'path') o.pts.push(p); else { o.w = p[0] - o.x; o.h = p[1] - o.y; } }
+    else if (drag.kind === 'draw') { if (o.t === 'path') o.pts.push(p); else { const dx = p[0] - o.x, dy = p[1] - o.y; [o.w, o.h] = locked() ? constrain(o.s, dx, dy) : [dx, dy]; } }
     else if (drag.kind === 'rot') {
       const [cx, cy] = mid(drag.o);
       let r = drag.r0 + Math.atan2(p[1] - cy, p[0] - cx) - drag.a0;
@@ -461,7 +472,7 @@
     else if (drag.kind === 'move') { sel.x = o.x + p[0] - drag.p[0]; sel.y = o.y + p[1] - drag.p[1]; drag.moved = true; }
     else {
       const [cx, cy] = mid(o), a = local(o, drag.p), q = local(o, p);
-      if (o.t === 'shape') {
+      if (o.t === 'shape' && !locked()) {
         const kx = Math.abs(a[0] - cx) > 1 ? (q[0] - cx) / (a[0] - cx) : 1, ky = Math.abs(a[1] - cy) > 1 ? (q[1] - cy) / (a[1] - cy) : 1;
         Object.assign(sel, { w: o.w * kx, h: o.h * ky, x: cx - o.w * kx / 2, y: cy - o.h * ky / 2 });
       } else {
@@ -538,7 +549,7 @@
   const row = (k, i, t, sub, danger) => `<button class="btn-secondary" data-k="${k}" style="display:flex;align-items:center;gap:14px;width:100%;margin-top:8px;text-align:left;${danger ? 'color:var(--danger)' : ''}">${icon(i)}<span style="flex:1"><b>${t}</b>${sub ? `<br><span style="font-size:12px;color:var(--text-muted)">${sub}</span>` : ''}</span></button>`;
 
   async function remove(n) {
-    if (!await askConfirm('Delete whiteboard?', `"${n.title || 'Untitled board'}" will be permanently deleted.`)) return false;
+    if (!await askConfirm('Delete whiteboard?', `"${n.title || 'Untitled board'}" will move to Trash.`)) return false;
     state.notes = state.notes.filter(x => x.id !== n.id); saveState(); renderNotes();
     return true;
   }
@@ -596,6 +607,7 @@
     else if (a.startsWith('f:')) { if (sel) restyle({ f: a.slice(2) }); else { font = a.slice(2); setUI(); } }
     else if (a === 'bold') { if (sel) restyle({ b: !sel.b }); else { bold = !bold; setUI(); } }
     else if (a === 'fillOn' || a === 'fillOff') { const v = a === 'fillOn'; if (sel && sel.t === 'shape') restyle({ fill: v }); else { filled = v; setUI(); } }
+    else if (a === 'ratio') { state.settings.keepRatio = !locked(); saveState(); setUI(); }
     else if (a === 'zin' || a === 'zout') { zoomOut = a === 'zout'; setUI(); }
     else if (a === 'fit') fit();
     else if (a === 'back') close();
