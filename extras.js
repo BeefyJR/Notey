@@ -206,17 +206,41 @@
   const TIME = [
     `(?:at|o) (\\d{1,2})(?:[:.](\\d\\d))?(?: ?${AP})?(?: ?hod[a-z]*)?`,
     `()(\\d{1,2}):(\\d\\d)(?: ?${AP})?`,
-    `()()(\\d{1,2}) ?${AP}`
+    `()()(\\d{1,2}) ?${AP}`,
+    `()()()(?:time|cas) (\\d{1,2})(?:[ :.](\\d\\d))?`,
+    `()()()()(\\d{1,2})(?: (\\d\\d))? ?hod[a-z]*`
   ];
 
-  window.quickParse = (text) => {
-    let title = text.trim(), date = '', time = '';
-    // Looks for the pattern at the end, then at the start; cuts it out when `use` accepts it.
+  /* Spoken wording -> the written form the patterns below understand. */
+  const EN = ['one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
+  const SK = ['jednej','druhej','tretej','stvrtej','piatej','siestej','siedmej','osmej','deviatej','desiatej','jedenastej','dvanastej'];
+  const HOUR = `\\d{1,2}|${EN.join('|')}|${SK.join('|')}`;
+  const hour = (w) => Number(w) || (EN.indexOf(w) + 1 || SK.indexOf(w) + 1);
+  const swap = (text, pattern, fn) => {
+    const m = fold(text).match(new RegExp(`(?<![a-z0-9])(?:${pattern})(?![a-z0-9])`));
+    return m ? text.slice(0, m.index) + fn(m) + text.slice(m.index + m[0].length) : text;
+  };
+  const clean = (s) => s.replace(/\s+/g, ' ').replace(/ ([,.!])/g, '$1').replace(/([,.])(?:\s*[,.])+/g, '$1').replace(/^[\s,.:-]+|[\s,.:-]+$/g, '');
+
+  // anywhere = spoken input: date and time may sit in the middle of the sentence.
+  window.quickParse = (text, anywhere = false) => {
+    let title = text.trim(), date = '', time = '', part = '';
+    if (anywhere) {
+      title = swap(title, `(?:(?:at|o) )?(?:half past (${HOUR}))`, (m) => `at ${hour(m[1])}:30`);
+      title = swap(title, `(?:(?:at|o) )?quarter past (${HOUR})`, (m) => `at ${hour(m[1])}:15`);
+      title = swap(title, `(?:(?:at|o) )?quarter to (${HOUR})`, (m) => `at ${(hour(m[1]) + 22) % 12 + 1}:45`);
+      title = swap(title, `(?:o )?pol (${SK.join('|')})`, (m) => `o ${(hour(m[1]) + 10) % 12 + 1}:30`);
+      title = swap(title, `(at|o|time|cas) (${EN.join('|')}|${SK.join('|')})`, (m) => `${m[1] === 'o' || m[1] === 'cas' ? 'o' : 'at'} ${hour(m[2])}`);
+      title = swap(title, `(\\d{1,2})(?:st|nd|rd|th) of`, (m) => m[1]);
+    }
+    // Typed titles: only the end or the start. Spoken: anywhere.
     const take = (pattern, use) => {
-      for (const re of [`(?:^|[\\s,])(?:${pattern})[\\s,.!]*$`, `^(?:${pattern})(?![a-z0-9])[\\s,.:-]*`]) {
+      const p = `(?:(?:date|datum|dna|on|na) )?(?:${pattern})`;
+      for (const re of anywhere ? [`(?<![a-z0-9])(?:${p})(?![a-z0-9])`]
+        : [`(?:^|[\\s,])(?:${p})[\\s,.!]*$`, `^(?:${p})(?![a-z0-9])[\\s,.:-]*`]) {
         const m = fold(title).match(new RegExp(re));
         if (m && use(m)) {
-          title = (title.slice(0, m.index) + title.slice(m.index + m[0].length)).replace(/^[\s,:-]+|[\s,:-]+$/g, '');
+          title = clean(title.slice(0, m.index) + ' ' + title.slice(m.index + m[0].length));
           return true;
         }
       }
@@ -240,8 +264,23 @@
         time = `${String(h).padStart(2, '0')}:${min || '00'}`; return true;
       }); });
     }
-    title = title.replace(/[.\s]+$/, '');
-    return title ? { title: title[0].toUpperCase() + title.slice(1), date, time } : { title: text.trim(), date: '', time: '' };
+    if (anywhere && time) {
+      title = swap(title, 'in the evening|in the afternoon|tonight|vecer|poobede|popoludni', () => { part = 'pm'; return ''; });
+      title = swap(title, 'in the morning|rano|dopoludnia', () => '');
+      if (part && Number(time.slice(0, 2)) < 12) time = (Number(time.slice(0, 2)) + 12) + time.slice(2);
+    }
+    let kind = '';
+    if (anywhere) {
+      const K = '(?:(?:add|new|create|pridaj|nova|novu) )?(task|uloha|ulohu|event|udalost)';
+      for (const re of [`^${K}(?![a-z])`, `(?<![a-z])${K}[\\s.!]*$`]) {
+        const m = !kind && fold(clean(title)).match(new RegExp(re));
+        if (m) { title = clean(title); kind = /task|uloh/.test(m[1]) ? 'task' : 'event'; title = title.slice(0, m.index) + title.slice(m.index + m[0].length); }
+      }
+    }
+    title = clean(title);
+    const name = title ? title[0].toUpperCase() + title.slice(1) : '';
+    if (anywhere) return { title: name, date, time, kind };
+    return name ? { title: name, date, time } : { title: text.trim(), date: '', time: '' };
   };
 
   /* Header mic: works from any tab. Calendar adds an event, other tabs a task; saying "task"/"event" first overrides. */
@@ -249,10 +288,8 @@
   let lang = localStorage.getItem('notey_speak_lang') || 'sk-SK', rec = null;
   const stop = () => { const r = rec; rec = null; r?.abort(); $('speakModal').classList.remove('open'); };
   function fill(said) {
-    let kind = activeTab === 'calendar' ? 'event' : 'task';
-    const m = fold(said).match(/^\s*(task|uloha|ulohu|event|udalost)(?![a-z])[\s,.:-]*/);
-    if (m) { kind = /task|uloh/.test(m[1]) ? 'task' : 'event'; said = said.slice(m[0].length); }
-    const q = quickParse(said);
+    const q = quickParse(said, true);
+    const kind = q.kind || (activeTab === 'calendar' ? 'event' : 'task');
     if (kind === 'task') openTaskModal(''); else openEventModal();
     $(kind + 'TitleInput').value = q.title;
     if (q.date) $(kind + 'DateInput').value = q.date;
