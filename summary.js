@@ -52,15 +52,18 @@
       return new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
     };
     const open = tasks.filter((t) => !t.done);
+    // Notifications are plain text, so a coloured dot marks the type: red overdue, blue task, purple event, orange birthday or name day.
+    const task = (t, head) => [head + t.title, ...(t.sub || []).filter((s) => !s.done).slice(0, 3).map((s) => '      ↳ ' + s.t)].join('\n');
     const items = [];
     for (const t of open) if (t.date && t.date <= end) {
-      items.push({ key: t.date + (t.time || '99:99'), text: `${t.date < today ? '⚠ ' : '☐ '}${day(t.date)}${t.time ? ' ' + t.time : ''} · ${t.title}` });
+      items.push({ key: t.date + (t.time || '99:99'), text: task(t, `${t.date < today ? '🔴' : '🔵'} ${day(t.date)}${t.time ? ' ' + t.time : ''} · `) });
     }
     for (const e of events) for (const ds of (e.date ? dates(e) : [])) if (ds >= today && ds <= end) {
-      items.push({ key: ds + (e.time || '00:00'), text: `• ${day(ds)}${e.time ? ' ' + e.time : ''} · ${e.title}` });
+      const dot = e.type === 'birthday' || e.type === 'nameday' ? '🟠' : '🟣';
+      items.push({ key: ds + (e.time || '00:00'), text: `${dot} ${day(ds)}${e.time ? ' ' + e.time : ''} · ${e.title}` });
     }
     items.sort((a, b) => a.key.localeCompare(b.key));
-    return [...items.map((i) => i.text), ...open.filter((t) => !t.date).map((t) => '☐ ' + t.title)];
+    return [...items.map((i) => i.text), ...open.filter((t) => !t.date).map((t) => task(t, '🔵 '))];
   }
 
   root.NoteySummary = { when, occursOn, dates, week };

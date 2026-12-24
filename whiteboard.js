@@ -530,7 +530,7 @@
     if (JSON.stringify(next) === JSON.stringify({ title: note.title, folderId: note.folderId, board: note.board, html: note.html })) return;
     Object.assign(note, next, { updatedAt: Date.now() });
     if (!exists) state.notes.unshift(note);
-    try { if (!saveBlocked) localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+    try { if (!saveBlocked) NoteyStore.setItem(STORAGE_KEY, JSON.stringify(state)); }
     catch { showToast('Storage full: board not saved. Remove some images.'); }
     renderNotes();
   }

@@ -1,13 +1,13 @@
 importScripts('./summary.js');
 
-const CACHE_NAME = 'notey-cache-v44';
+const CACHE_NAME = 'notey-cache-v46';
 const DATA_CACHE = 'notey-data';          // never wiped on update: holds the notification snapshot
 const DATA_KEY = './__notey_data.json';
 const OLD_STATIC_TAG = 'notey-static-summary';   // removed feature: close any leftover one
 const PIN_TAG = 'notey-pinned';
 const PIN_LINES = 6;
 const LATE_WINDOW = 12 * 3600 * 1000;     // still fire a reminder up to 12 h after it was due
-const ASSETS = ['./', './index.html', './manifest.json', './app.js', './extras.js', './summary.js', './icons.js', './birthdays.js', './whiteboard.js', './icon-192.png', './icon-512.png', './icon-badge.png',
+const ASSETS = ['./', './index.html', './manifest.json', './app.js', './extras.js', './voice.js', './store.js', './editor.js', './calendar.js', './dictation.js', './styles.css', './summary.js', './icons.js', './birthdays.js', './whiteboard.js', './icon-192.png', './icon-512.png', './icon-badge.png',
   './fonts/icons.woff2', './fonts/inter-latin.woff2', './fonts/inter-latin-ext.woff2'];
 
 /* ---------- install / update ----------

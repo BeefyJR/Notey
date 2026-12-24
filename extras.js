@@ -49,7 +49,8 @@
       const s = JSON.parse(await file.text()).state;
       if (!['notes', 'tasks', 'events'].every((k) => Array.isArray(s?.[k]))) throw 0;
       if (!await askConfirm('Restore backup?', 'Everything now in Notey will be replaced by the backup.')) return;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+      NoteyStore.setItem(STORAGE_KEY, JSON.stringify(s));
+      await NoteyStore.flush();
       location.reload();
     } catch { showToast('Could not restore that file'); }
   }
@@ -94,9 +95,9 @@
   const $ = (id) => document.getElementById(id);
   const TRASH = 'notey_trash', KINDS = ['notes', 'tasks', 'events'];
   const read = () => {
-    try { return JSON.parse(localStorage.getItem(TRASH) || '[]').filter((x) => Date.now() - x.at < 30 * 864e5); } catch { return []; }
+    try { return JSON.parse(NoteyStore.getItem(TRASH) || '[]').filter((x) => Date.now() - x.at < 30 * 864e5); } catch { return []; }
   };
-  const write = (list) => { try { localStorage.setItem(TRASH, JSON.stringify(list.slice(0, 100))); return true; } catch { return false; } };
+  const write = (list) => { try { NoteyStore.setItem(TRASH, JSON.stringify(list.slice(0, 100))); return true; } catch { return false; } };
   const redraw = () => { renderNotes(); renderTasks(); renderCalendar(); syncReminders(); };
 
   function bringBack(ids) {
@@ -118,7 +119,7 @@
   window.saveState = function () {
     let gone = [];
     try {
-      const old = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      const old = JSON.parse(NoteyStore.getItem(STORAGE_KEY));
       for (const kind of KINDS) {
         const now = new Set(state[kind].map((i) => i.id));
         gone.push(...(old?.[kind] || []).filter((i) => !now.has(i.id)).map((item) => ({ kind, item, at: Date.now() })));
@@ -283,33 +284,6 @@
     return name ? { title: name, date, time } : { title: text.trim(), date: '', time: '' };
   };
 
-  /* Header mic: works from any tab. Calendar adds an event, other tabs a task; saying "task"/"event" first overrides. */
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let lang = localStorage.getItem('notey_speak_lang') || 'sk-SK', rec = null;
-  const stop = () => { const r = rec; rec = null; r?.abort(); $('speakModal').classList.remove('open'); };
-  function fill(said) {
-    const q = quickParse(said, true);
-    const kind = q.kind || (activeTab === 'calendar' ? 'event' : 'task');
-    if (kind === 'task') openTaskModal(''); else openEventModal();
-    $(kind + 'TitleInput').value = q.title;
-    if (q.date) $(kind + 'DateInput').value = q.date;
-    if (q.time) $(kind + 'TimeInput').value = q.time;
-  }
-  function listen() {
-    stop();
-    $('speakLang').textContent = lang === 'sk-SK' ? 'SK' : 'EN';
-    $('speakModal').classList.add('open');
-    const r = rec = new SR();
-    r.lang = lang;
-    r.onresult = (e) => { if (rec !== r) return; const said = e.results[0][0].transcript; stop(); fill(said); };
-    r.onerror = (e) => { if (rec === r) showToast(e.error === 'not-allowed' ? 'Allow the microphone first' : 'Did not catch that. Try again'); };
-    r.onend = () => { if (rec === r) stop(); };
-    r.start();
-  }
-  $('btnSpeak').addEventListener('click', () => SR ? listen() : showToast('Speech is not supported in this browser'));
-  $('speakLang').addEventListener('click', () => { lang = lang === 'sk-SK' ? 'en-US' : 'sk-SK'; localStorage.setItem('notey_speak_lang', lang); listen(); });
-  $('speakCancel').addEventListener('click', stop);
-  $('speakModal').addEventListener('click', (e) => { if (e.target.id === 'speakModal') stop(); });
 })();
 
 /* Event reminders: days before, or any custom amount. Stored as minutes, like the built-in choices. */
